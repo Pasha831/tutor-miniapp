@@ -2,6 +2,7 @@
 import { test, before, after } from 'node:test';
 import assert from 'node:assert/strict';
 import { spawnSync } from 'node:child_process';
+import { DatabaseSync } from 'node:sqlite';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
@@ -36,6 +37,8 @@ test('ученик входит с напечатанным паролем и в
     const my = await srv.request('GET', '/api/my/grades', { cookie: sessionFrom(login) });
     assert.equal(my.data.student.name, 'Маша Иванова');
     assert.equal(my.data.grades.length, 4);
+    assert.deepEqual(new Set(my.data.grades.map((g) => g.category_name)),
+      new Set(['Тест', 'Работа на уроке', 'Домашнее задание', 'Поведение']), 'у демо-оценок разные типы');
     const oldest = new Date(my.data.grades.at(-1).created_at.replace(' ', 'T') + 'Z');
     assert.ok(Date.now() - oldest > 14 * 86400e3, 'самая старая оценка — недели 2–3 назад');
   } finally {
@@ -64,3 +67,23 @@ test('--reset выдаёт новые пароли, оценки не дубли
     await srv.stop();
   }
 });
+
+test('ученикам, созданным до появления типов, повторный запуск проставляет типы оценкам', async () => {
+  // Как на сервере: демо-ученики есть, а у их оценок типа нет
+  const raw = new DatabaseSync(DB_PATH);
+  raw.exec('UPDATE grades SET category_id = NULL');
+  raw.close();
+
+  seed();
+  const srv = await startServer({ DB_PATH, PASSWORD_HASH: hashPassword('x'), SESSION_SECRET: 's' });
+  try {
+    const tutor = sessionFrom(await srv.request('POST', '/api/login', { body: { password: 'x' } }));
+    const masha = (await srv.request('GET', '/api/students', { cookie: tutor })).data.find((s) => s.login === 'masha');
+    const { grades } = (await srv.request('GET', `/api/students/${masha.id}/grades`, { cookie: tutor })).data;
+    assert.equal(grades.length, 4, 'оценки не продублированы');
+    assert.ok(grades.every((g) => g.category_name), 'у всех оценок появился тип');
+  } finally {
+    await srv.stop();
+  }
+});
+

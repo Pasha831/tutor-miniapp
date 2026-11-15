@@ -97,6 +97,37 @@ db.exec(`
   );
 `);
 
+// Типы оценок (категории): у каждого репетитора свой набор.
+//   kind = 'homework' — особый тип: его ставит проверка домашнего задания,
+//          поэтому его можно переименовать, но нельзя удалить (у репетитора он один).
+//   position — порядок в списке (новые — в конец).
+// У оценки ссылка на тип: grades.category_id. Удалили тип — оценки остаются «без типа».
+db.exec(`
+  CREATE TABLE IF NOT EXISTS grade_categories (
+    id         INTEGER PRIMARY KEY AUTOINCREMENT,
+    tutor_id   INTEGER NOT NULL,
+    name       TEXT    NOT NULL,
+    emoji      TEXT    NOT NULL DEFAULT '🏷️',
+    kind       TEXT,
+    position   INTEGER NOT NULL DEFAULT 0,
+    created_at TEXT    NOT NULL DEFAULT (datetime('now'))
+  );
+  CREATE INDEX IF NOT EXISTS idx_categories_tutor ON grade_categories(tutor_id);
+  CREATE UNIQUE INDEX IF NOT EXISTS idx_categories_homework ON grade_categories(tutor_id, kind) WHERE kind IS NOT NULL;
+`);
+const gradeColumns = db.prepare('PRAGMA table_info(grades)').all().map((c) => c.name);
+if (!gradeColumns.includes('category_id')) {
+  db.exec('ALTER TABLE grades ADD COLUMN category_id INTEGER REFERENCES grade_categories(id) ON DELETE SET NULL');
+}
+
+// Стартовый набор типов — создаётся у репетитора при первом обращении
+export const DEFAULT_CATEGORIES = [
+  { name: 'Домашнее задание', emoji: '📝', kind: 'homework' },
+  { name: 'Тест', emoji: '🧪', kind: null },
+  { name: 'Работа на уроке', emoji: '✏️', kind: null },
+  { name: 'Поведение', emoji: '🙂', kind: null },
+];
+
 // Подготовленные запросы: параметры (?) подставляются безопасно — защита от SQL-инъекций.
 const q = {
   listStudents: db.prepare(`
@@ -125,16 +156,41 @@ const q = {
   deleteStudent: db.prepare('DELETE FROM students WHERE id = ? AND tutor_id = ?'),
   // assignment_id / assignment_text — если оценка поставлена за домашнее задание
   listGrades: db.prepare(`
-    SELECT g.id, g.value, g.comment, g.created_at, a.id AS assignment_id, a.text AS assignment_text
+    SELECT g.id, g.value, g.comment, g.created_at, a.id AS assignment_id, a.text AS assignment_text,
+           c.id AS category_id, c.name AS category_name, c.emoji AS category_emoji
     FROM grades g
     LEFT JOIN assignments a ON a.grade_id = g.id
+    LEFT JOIN grade_categories c ON c.id = g.category_id
     WHERE g.student_id = ?
     ORDER BY g.id DESC
   `),
   // created_at можно передать явно (демо-данные «из прошлого»), иначе — текущее время
   addGrade: db.prepare(`
-    INSERT INTO grades (student_id, value, comment, created_at)
-    VALUES (?, ?, ?, COALESCE(?, datetime('now')))
+    INSERT INTO grades (student_id, value, comment, created_at, category_id)
+    VALUES (?, ?, ?, COALESCE(?, datetime('now')), ?)
+  `),
+
+  // ---------- Типы оценок ----------
+  listCategories: db.prepare(`
+    SELECT c.id, c.name, c.emoji, c.kind, c.position,
+           (SELECT COUNT(*) FROM grades g WHERE g.category_id = c.id) AS grades_count
+    FROM grade_categories c WHERE c.tutor_id = ? ORDER BY c.position, c.id
+  `),
+  countCategories: db.prepare('SELECT COUNT(*) AS n FROM grade_categories WHERE tutor_id = ?'),
+  getCategory: db.prepare('SELECT * FROM grade_categories WHERE id = ? AND tutor_id = ?'),
+  homeworkCategory: db.prepare("SELECT id FROM grade_categories WHERE tutor_id = ? AND kind = 'homework'"),
+  addCategory: db.prepare(`
+    INSERT INTO grade_categories (tutor_id, name, emoji, kind, position)
+    VALUES (?, ?, ?, ?, (SELECT COALESCE(MAX(position), 0) + 1 FROM grade_categories WHERE tutor_id = ?))
+  `),
+  updateCategory: db.prepare('UPDATE grade_categories SET name = ?, emoji = ? WHERE id = ? AND tutor_id = ?'),
+  deleteCategory: db.prepare('DELETE FROM grade_categories WHERE id = ? AND tutor_id = ?'),
+  // Старые оценки за ДЗ (до появления типов) получают тип «Домашнее задание»
+  tagOldHomeworkGrades: db.prepare(`
+    UPDATE grades SET category_id = ?
+    WHERE category_id IS NULL AND id IN (
+      SELECT a.grade_id FROM assignments a JOIN students s ON s.id = a.student_id
+      WHERE s.tutor_id = ? AND a.grade_id IS NOT NULL)
   `),
   // ---------- Задания ----------
   listAssignments: db.prepare(`
@@ -212,8 +268,40 @@ export const addStudent = (tutorId, name) =>
   ({ id: Number(q.addStudent.run(tutorId, name).lastInsertRowid), name });
 export const deleteStudent = (id, tutorId) => q.deleteStudent.run(id, tutorId).changes > 0;
 export const listGrades = (studentId) => q.listGrades.all(studentId);
-export const addGrade = (studentId, value, comment, createdAt = null) =>
-  Number(q.addGrade.run(studentId, value, comment, createdAt).lastInsertRowid);
+export const addGrade = (studentId, value, comment, createdAt = null, categoryId = null) =>
+  Number(q.addGrade.run(studentId, value, comment, createdAt, categoryId).lastInsertRowid);
+
+// ---------- Типы оценок ----------
+
+// Создать стартовые типы, если у репетитора их ещё нет. Вызывается перед любой
+// работой с типами — так у нового репетитора набор появляется сам.
+export function ensureCategories(tutorId) {
+  if (q.countCategories.get(tutorId).n > 0) return;
+  db.exec('BEGIN');
+  try {
+    for (const c of DEFAULT_CATEGORIES) q.addCategory.run(tutorId, c.name, c.emoji, c.kind, tutorId);
+    q.tagOldHomeworkGrades.run(q.homeworkCategory.get(tutorId).id, tutorId);
+    db.exec('COMMIT');
+  } catch (err) {
+    db.exec('ROLLBACK');
+    throw err;
+  }
+}
+export const listCategories = (tutorId) => { ensureCategories(tutorId); return q.listCategories.all(tutorId); };
+export const getCategory = (id, tutorId) => q.getCategory.get(id, tutorId);
+// Занято ли название (без учёта регистра). Сравниваем в JS: lower() в SQLite
+// понимает только латиницу, и «олимпиада» не совпала бы с «Олимпиада».
+export function categoryNameTaken(tutorId, name, exceptId = 0) {
+  const wanted = name.toLocaleLowerCase('ru');
+  return q.listCategories.all(tutorId).some((c) => c.id !== exceptId && c.name.toLocaleLowerCase('ru') === wanted);
+}
+export const homeworkCategoryId = (tutorId) => { ensureCategories(tutorId); return q.homeworkCategory.get(tutorId).id; };
+export const addCategory = (tutorId, name, emoji) =>
+  Number(q.addCategory.run(tutorId, name, emoji, null, tutorId).lastInsertRowid);
+export const updateCategory = (id, tutorId, name, emoji) => q.updateCategory.run(name, emoji, id, tutorId);
+export const deleteCategory = (id, tutorId) => q.deleteCategory.run(id, tutorId);
+export const setGradeCategory = (gradeId, categoryId) =>
+  db.prepare('UPDATE grades SET category_id = ? WHERE id = ?').run(categoryId, gradeId);
 export const deleteGrade = (id, tutorId) => q.deleteGrade.run(id, tutorId).changes > 0;
 
 export const findStudentByLogin = (login) => q.findStudentByLogin.get(login);
@@ -241,10 +329,11 @@ export const submitAssignment = (id, comment) => q.submitAssignment.run(comment,
 
 // Проверка задания: оценка (строка в grades) и отзыв записываются вместе —
 // в транзакции, чтобы не осталось оценки без задания или наоборот.
-export function reviewAssignment(id, studentId, value, feedback) {
+// Оценка за ДЗ получает тип «Домашнее задание» (categoryId передаёт сервер).
+export function reviewAssignment(id, studentId, value, feedback, categoryId = null) {
   db.exec('BEGIN');
   try {
-    const gradeId = Number(q.addGrade.run(studentId, value, feedback, null).lastInsertRowid);
+    const gradeId = Number(q.addGrade.run(studentId, value, feedback, null, categoryId).lastInsertRowid);
     if (q.reviewAssignment.run(feedback, gradeId, id).changes === 0) {
       db.exec('ROLLBACK');
       return false;

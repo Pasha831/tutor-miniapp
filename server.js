@@ -331,13 +331,71 @@ tutor.get('/students/:id/grades', loadStudent, (req, res) => {
   res.json({ student: req.student, grades: db.listGrades(req.student.id) });
 });
 
+// category_id — тип оценки (необязателен: без него оценка «без типа»)
 tutor.post('/students/:id/grades', loadStudent, (req, res) => {
   const value = Number(req.body?.value);
   const comment = String(req.body?.comment || '').trim().slice(0, 300) || null;
   if (!Number.isInteger(value) || value < 1 || value > 5) {
     return res.status(400).json({ error: 'Оценка от 1 до 5' });
   }
-  res.status(201).json({ id: db.addGrade(req.student.id, value, comment) });
+  let categoryId = null;
+  if (req.body?.category_id != null) {
+    const category = db.getCategory(Number(req.body.category_id), req.tutorId);
+    if (!category) return res.status(400).json({ error: 'Нет такого типа оценки' });
+    categoryId = category.id;
+  }
+  res.status(201).json({ id: db.addGrade(req.student.id, value, comment, null, categoryId) });
+});
+
+// ---------- Типы оценок ----------
+
+const MAX_CATEGORY_NAME = 40;
+
+// Название и эмодзи из запроса. Эмодзи — до 8 символов (у некоторых эмодзи
+// несколько кодовых точек, например 🧑‍🏫); пусто — ставим 🏷️.
+function categoryInput(body) {
+  const name = String(body?.name ?? '').trim();
+  const emoji = String(body?.emoji ?? '').trim() || '🏷️';
+  if (!name || name.length > MAX_CATEGORY_NAME) return { error: `Название — до ${MAX_CATEGORY_NAME} символов` };
+  if ([...emoji].length > 8) return { error: 'Эмодзи — один значок' };
+  return { name, emoji };
+}
+
+function loadCategory(req, res, next) {
+  db.ensureCategories(req.tutorId);
+  const c = db.getCategory(Number(req.params.id), req.tutorId);
+  if (!c) return res.status(404).json({ error: 'Тип не найден' });
+  req.category = c;
+  next();
+}
+
+tutor.get('/categories', (req, res) => res.json(db.listCategories(req.tutorId)));
+
+tutor.post('/categories', (req, res) => {
+  db.ensureCategories(req.tutorId);
+  const input = categoryInput(req.body);
+  if (input.error) return res.status(400).json({ error: input.error });
+  if (db.categoryNameTaken(req.tutorId, input.name)) return res.status(409).json({ error: `Тип «${input.name}» уже есть` });
+  res.status(201).json({ id: db.addCategory(req.tutorId, input.name, input.emoji), ...input });
+});
+
+tutor.patch('/categories/:id', loadCategory, (req, res) => {
+  const c = req.category;
+  const input = categoryInput({ name: req.body?.name ?? c.name, emoji: req.body?.emoji ?? c.emoji });
+  if (input.error) return res.status(400).json({ error: input.error });
+  if (db.categoryNameTaken(req.tutorId, input.name, c.id)) return res.status(409).json({ error: `Тип «${input.name}» уже есть` });
+  db.updateCategory(c.id, req.tutorId, input.name, input.emoji);
+  res.json({ id: c.id, ...input });
+});
+
+// Удалить можно любой тип, кроме «Домашнего задания»: его ставит проверка ДЗ.
+// Оценки удалённого типа остаются — просто без типа.
+tutor.delete('/categories/:id', loadCategory, (req, res) => {
+  if (req.category.kind === 'homework') {
+    return res.status(409).json({ error: 'Тип для домашних заданий удалить нельзя — его можно переименовать' });
+  }
+  db.deleteCategory(req.category.id, req.tutorId);
+  res.status(204).end();
 });
 
 // ---------- Задания: репетитор ----------
@@ -382,7 +440,7 @@ tutor.post('/assignments/:id/review', loadTutorAssignment, (req, res) => {
   const value = Number(req.body?.value);
   const feedback = String(req.body?.feedback || '').trim().slice(0, MAX_TEXT) || null;
   if (!Number.isInteger(value) || value < 1 || value > 5) return res.status(400).json({ error: 'Оценка от 1 до 5' });
-  if (!db.reviewAssignment(a.id, a.student_id, value, feedback)) {
+  if (!db.reviewAssignment(a.id, a.student_id, value, feedback, db.homeworkCategoryId(req.tutorId))) {
     return res.status(409).json({ error: 'Задание уже проверено' });
   }
   notifyStudent(a.student_id, {
