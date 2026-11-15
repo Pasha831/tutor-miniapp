@@ -110,4 +110,4 @@ button:disabled { opacity: .4; }
 
 .title-row { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
 .link-btn { background: none; color: var(--hint); padding: 6px 4px; font-size: 15px; }
-
+.back-btn { background: none; color: var(--btn); padding: 4px 0; margin: -4px 0 4px; font-size: 17px; font-weight: 500; }

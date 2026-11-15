@@ -199,13 +199,9 @@ $('add-form').onsubmit = async (e) => {
 
 let currentStudentId = null;
 
-async function showStudent(id) {
-  currentStudentId = id;
-  $('screen-list').hidden = true;
-  $('screen-student').hidden = false;
-  native?.BackButton.show();
-  window.scrollTo(0, 0);
-
+// push: false — когда перерисовываем того же ученика (поставили оценку)
+// или пришли сюда кнопкой «Вперёд» браузера: тогда новую запись в историю не добавляем.
+async function showStudent(id, { push = true } = {}) {
   try {
     const { student, grades } = await api('GET', `/students/${id}/grades`);
     $('student-name').textContent = student.name;
@@ -233,9 +229,37 @@ async function showStudent(id) {
     $('no-grades').hidden = grades.length > 0;
   } catch (err) {
     showError(err);
-    showList();
+    if (!(err instanceof LoginRequired)) goBack();
+    return;
   }
+
+  // Как и в showList, экран меняем только когда данные уже на месте —
+  // иначе на долю секунды мелькнул бы предыдущий ученик.
+  const opening = currentStudentId !== id;
+  currentStudentId = id;
+  if (push && opening) history.pushState({ student: id }, '', `#student-${id}`);
+  $('screen-list').hidden = true;
+  $('screen-student').hidden = false;
+  native?.BackButton.show();
+  if (opening) window.scrollTo(0, 0);
 }
+
+// ---------- Навигация «назад» ----------
+// Открывая ученика, кладём запись в историю браузера (pushState). Поэтому «назад»
+// работает отовсюду одинаково: кнопка «‹ Ученики», кнопка браузера, свайп на iPhone
+// и системная кнопка Telegram. Все они вызывают history.back(), браузер присылает
+// событие popstate, и уже в нём мы показываем нужный экран.
+function goBack() {
+  if (history.state?.student) history.back();
+  else showList();
+}
+
+window.addEventListener('popstate', (e) => {
+  if (e.state?.student) showStudent(e.state.student, { push: false });
+  else showList();
+});
+
+$('back').onclick = goBack;
 
 // Нажатие на 1–5 сразу ставит оценку — самый быстрый сценарий для репетитора.
 $('grade-buttons').onclick = async (e) => {
@@ -251,7 +275,7 @@ $('grade-buttons').onclick = async (e) => {
     $('grade-comment').value = '';
     haptic();
     toast(`Оценка ${value} поставлена`);
-    await showStudent(currentStudentId);
+    await showStudent(currentStudentId, { push: false });
   } catch (err) {
     showError(err);
   } finally {
@@ -264,7 +288,7 @@ async function deleteGrade(g) {
   try {
     await api('DELETE', `/grades/${g.id}`);
     haptic('warning');
-    showStudent(currentStudentId);
+    showStudent(currentStudentId, { push: false });
   } catch (err) {
     showError(err);
   }
@@ -277,17 +301,23 @@ $('delete-student').onclick = async () => {
     await api('DELETE', `/students/${currentStudentId}`);
     haptic('warning');
     toast(`${name} удалён(а)`);
-    showList();
+    goBack();
   } catch (err) {
     showError(err);
   }
 };
 
 // Системная кнопка "Назад" в шапке Telegram
-native?.BackButton.onClick(showList);
+native?.BackButton.onClick(goBack);
+
+// В Telegram есть своя кнопка «Назад» в шапке, наша там не нужна.
+$('back').hidden = inTelegram;
 
 // Кнопка «Выйти» имеет смысл только при входе по паролю, то есть вне Telegram.
 // Если сервер в DEV_MODE, выход ничего не изменит — это нормально для разработки.
 $('logout').hidden = inTelegram;
 
+// Старт. Если страницу перезагрузили на карточке ученика (#student-5) —
+// начинаем со списка, а адрес возвращаем к чистому.
+if (history.state?.student || location.hash) history.replaceState(null, '', location.pathname);
 showList();
