@@ -9,7 +9,7 @@ import { fileURLToPath } from 'node:url';
 const ROOT = path.join(path.dirname(fileURLToPath(import.meta.url)), '..', '..');
 
 // Запускает сервер на свободном порту с пустой временной базой.
-// Возвращает { url, request, stop }. env — режим: PASSWORD_HASH, BOT_TOKEN и т. д.
+// Возвращает { url, request, stop, dir } (dir — временная папка с базой и uploads/). env — режим: PASSWORD_HASH, BOT_TOKEN и т. д.
 export async function startServer(env = {}) {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'tutor-test-'));
   const child = spawn(process.execPath, ['server.js'], {
@@ -33,20 +33,23 @@ export async function startServer(env = {}) {
   });
 
   // fetch с удобствами: JSON-тело, разбор ответа, cookie и заголовки.
-  async function request(method, urlPath, { body, cookie, headers = {} } = {}) {
+  // raw — «сырое» тело (Buffer с картинкой), тип задаётся через contentType.
+  async function request(method, urlPath, { body, raw, contentType = 'image/png', cookie, headers = {} } = {}) {
     const res = await fetch(url + urlPath, {
       method,
       headers: {
         ...(body ? { 'Content-Type': 'application/json' } : {}),
+        ...(raw ? { 'Content-Type': contentType } : {}),
         ...(cookie ? { Cookie: cookie } : {}),
         ...headers,
       },
-      body: body ? JSON.stringify(body) : undefined,
+      body: raw ?? (body ? JSON.stringify(body) : undefined),
     });
-    const text = await res.text();
+    const bytes = Buffer.from(await res.arrayBuffer());
+    const text = bytes.toString('utf8');
     let data = null;
     try { data = text ? JSON.parse(text) : null; } catch { data = text; }
-    return { status: res.status, data, headers: res.headers };
+    return { status: res.status, data, bytes, headers: res.headers };
   }
 
   async function stop() {
@@ -58,7 +61,7 @@ export async function startServer(env = {}) {
     fs.rmSync(dir, { recursive: true, force: true });
   }
 
-  return { url, request, stop };
+  return { url, request, stop, dir };
 }
 
 // Подписывает initData так же, как это делает Telegram (для тестов режима Mini App).

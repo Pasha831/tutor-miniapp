@@ -51,13 +51,60 @@ if (!studentColumns.includes('login')) {
 }
 db.exec('CREATE UNIQUE INDEX IF NOT EXISTS idx_students_login ON students(login)');
 
+// Домашние задания.
+//   status: assigned (задано) → submitted (ученик сдал) → reviewed (репетитор проверил)
+//   grade_id — оценка за задание: обычная строка в grades, поэтому она входит
+//              в общую историю и средний балл ученика
+//   seen_by_student — ученик видел текущее состояние: 0 у нового и у только что
+//                     проверенного задания (на этом построены «новые» на плитке)
+// Фото к заданию: author = tutor (условие) или student (решение); сам файл — в data/uploads.
+// Подписки на push-уведомления — по одной на каждое устройство ученика.
+db.exec(`
+  CREATE TABLE IF NOT EXISTS assignments (
+    id              INTEGER PRIMARY KEY AUTOINCREMENT,
+    student_id      INTEGER NOT NULL REFERENCES students(id) ON DELETE CASCADE,
+    text            TEXT    NOT NULL,
+    due_date        TEXT    NOT NULL,
+    status          TEXT    NOT NULL DEFAULT 'assigned'
+                            CHECK (status IN ('assigned', 'submitted', 'reviewed')),
+    student_comment TEXT,
+    submitted_at    TEXT,
+    feedback        TEXT,
+    reviewed_at     TEXT,
+    grade_id        INTEGER REFERENCES grades(id) ON DELETE SET NULL,
+    seen_by_student INTEGER NOT NULL DEFAULT 0,
+    created_at      TEXT    NOT NULL DEFAULT (datetime('now'))
+  );
+  CREATE INDEX IF NOT EXISTS idx_assignments_student ON assignments(student_id);
+
+  CREATE TABLE IF NOT EXISTS assignment_photos (
+    id            INTEGER PRIMARY KEY AUTOINCREMENT,
+    assignment_id INTEGER NOT NULL REFERENCES assignments(id) ON DELETE CASCADE,
+    author        TEXT    NOT NULL CHECK (author IN ('tutor', 'student')),
+    file          TEXT    NOT NULL,
+    mime          TEXT    NOT NULL,
+    created_at    TEXT    NOT NULL DEFAULT (datetime('now'))
+  );
+  CREATE INDEX IF NOT EXISTS idx_photos_assignment ON assignment_photos(assignment_id);
+
+  CREATE TABLE IF NOT EXISTS push_subscriptions (
+    id         INTEGER PRIMARY KEY AUTOINCREMENT,
+    student_id INTEGER NOT NULL REFERENCES students(id) ON DELETE CASCADE,
+    endpoint   TEXT    NOT NULL UNIQUE,
+    p256dh     TEXT    NOT NULL,
+    auth       TEXT    NOT NULL,
+    created_at TEXT    NOT NULL DEFAULT (datetime('now'))
+  );
+`);
+
 // Подготовленные запросы: параметры (?) подставляются безопасно — защита от SQL-инъекций.
 const q = {
   listStudents: db.prepare(`
     SELECT s.id, s.name, s.login,
            COUNT(g.id)            AS grades_count,
            ROUND(AVG(g.value), 2) AS avg,
-           (SELECT value FROM grades WHERE student_id = s.id ORDER BY id DESC LIMIT 1) AS last
+           (SELECT value FROM grades WHERE student_id = s.id ORDER BY id DESC LIMIT 1) AS last,
+           (SELECT COUNT(*) FROM assignments WHERE student_id = s.id AND status = 'submitted') AS to_review
     FROM students s
     LEFT JOIN grades g ON g.student_id = s.id
     WHERE s.tutor_id = ?
@@ -76,14 +123,82 @@ const q = {
   `),
   addStudent: db.prepare('INSERT INTO students (tutor_id, name) VALUES (?, ?)'),
   deleteStudent: db.prepare('DELETE FROM students WHERE id = ? AND tutor_id = ?'),
-  listGrades: db.prepare(
-    'SELECT id, value, comment, created_at FROM grades WHERE student_id = ? ORDER BY id DESC',
-  ),
+  // assignment_id / assignment_text — если оценка поставлена за домашнее задание
+  listGrades: db.prepare(`
+    SELECT g.id, g.value, g.comment, g.created_at, a.id AS assignment_id, a.text AS assignment_text
+    FROM grades g
+    LEFT JOIN assignments a ON a.grade_id = g.id
+    WHERE g.student_id = ?
+    ORDER BY g.id DESC
+  `),
   // created_at можно передать явно (демо-данные «из прошлого»), иначе — текущее время
   addGrade: db.prepare(`
     INSERT INTO grades (student_id, value, comment, created_at)
     VALUES (?, ?, ?, COALESCE(?, datetime('now')))
   `),
+  // ---------- Задания ----------
+  listAssignments: db.prepare(`
+    SELECT a.id, a.text, a.due_date, a.status, a.created_at, a.submitted_at, a.reviewed_at,
+           a.seen_by_student, g.value AS grade,
+           (SELECT COUNT(*) FROM assignment_photos p WHERE p.assignment_id = a.id AND p.author = 'tutor')   AS tutor_photos,
+           (SELECT COUNT(*) FROM assignment_photos p WHERE p.assignment_id = a.id AND p.author = 'student') AS student_photos
+    FROM assignments a
+    LEFT JOIN grades g ON g.id = a.grade_id
+    WHERE a.student_id = ?
+    ORDER BY CASE a.status WHEN 'submitted' THEN 0 WHEN 'assigned' THEN 1 ELSE 2 END,
+             a.due_date, a.id DESC
+  `),
+  // Задание вместе с id ученика и репетитора — для проверки, кому его можно показывать
+  getAssignment: db.prepare(`
+    SELECT a.*, s.tutor_id, g.value AS grade
+    FROM assignments a
+    JOIN students s ON s.id = a.student_id
+    LEFT JOIN grades g ON g.id = a.grade_id
+    WHERE a.id = ?
+  `),
+  addAssignment: db.prepare('INSERT INTO assignments (student_id, text, due_date) VALUES (?, ?, ?)'),
+  deleteAssignment: db.prepare('DELETE FROM assignments WHERE id = ?'),
+  markSeen: db.prepare('UPDATE assignments SET seen_by_student = 1 WHERE id = ?'),
+  submitAssignment: db.prepare(`
+    UPDATE assignments SET status = 'submitted', student_comment = ?, submitted_at = datetime('now')
+    WHERE id = ? AND status = 'assigned'
+  `),
+  reviewAssignment: db.prepare(`
+    UPDATE assignments
+    SET status = 'reviewed', feedback = ?, grade_id = ?, reviewed_at = datetime('now'), seen_by_student = 0
+    WHERE id = ? AND status != 'reviewed'
+  `),
+  listPhotos: db.prepare(
+    'SELECT id, author, created_at FROM assignment_photos WHERE assignment_id = ? ORDER BY id',
+  ),
+  countPhotos: db.prepare('SELECT COUNT(*) AS n FROM assignment_photos WHERE assignment_id = ? AND author = ?'),
+  addPhoto: db.prepare('INSERT INTO assignment_photos (assignment_id, author, file, mime) VALUES (?, ?, ?, ?)'),
+  getPhoto: db.prepare(`
+    SELECT p.*, a.student_id, a.status, s.tutor_id
+    FROM assignment_photos p
+    JOIN assignments a ON a.id = p.assignment_id
+    JOIN students s ON s.id = a.student_id
+    WHERE p.id = ?
+  `),
+  deletePhoto: db.prepare('DELETE FROM assignment_photos WHERE id = ?'),
+  // Файлы фото, которые исчезнут вместе с заданием или учеником (их надо удалить с диска)
+  photoFilesOfAssignment: db.prepare('SELECT file FROM assignment_photos WHERE assignment_id = ?'),
+  photoFilesOfStudent: db.prepare(`
+    SELECT p.file FROM assignment_photos p JOIN assignments a ON a.id = p.assignment_id
+    WHERE a.student_id = ?
+  `),
+
+  // ---------- Push-подписки ----------
+  savePushSubscription: db.prepare(`
+    INSERT INTO push_subscriptions (student_id, endpoint, p256dh, auth) VALUES (?, ?, ?, ?)
+    ON CONFLICT(endpoint) DO UPDATE SET student_id = excluded.student_id,
+                                        p256dh = excluded.p256dh, auth = excluded.auth
+  `),
+  deletePushSubscription: db.prepare('DELETE FROM push_subscriptions WHERE endpoint = ?'),
+  listPushSubscriptions: db.prepare(
+    'SELECT endpoint, p256dh, auth FROM push_subscriptions WHERE student_id = ?',
+  ),
+
   // Удаляем оценку, только если её ученик принадлежит этому репетитору.
   deleteGrade: db.prepare(`
     DELETE FROM grades
@@ -114,3 +229,49 @@ export function setStudentAccess(id, tutorId, login, passwordHash) {
     throw err;
   }
 }
+
+// ---------- Задания ----------
+export const listAssignments = (studentId) => q.listAssignments.all(studentId);
+export const getAssignment = (id) => q.getAssignment.get(id);
+export const addAssignment = (studentId, text, dueDate) =>
+  Number(q.addAssignment.run(studentId, text, dueDate).lastInsertRowid);
+export const deleteAssignment = (id) => q.deleteAssignment.run(id);
+export const markAssignmentSeen = (id) => q.markSeen.run(id);
+export const submitAssignment = (id, comment) => q.submitAssignment.run(comment, id).changes > 0;
+
+// Проверка задания: оценка (строка в grades) и отзыв записываются вместе —
+// в транзакции, чтобы не осталось оценки без задания или наоборот.
+export function reviewAssignment(id, studentId, value, feedback) {
+  db.exec('BEGIN');
+  try {
+    const gradeId = Number(q.addGrade.run(studentId, value, feedback, null).lastInsertRowid);
+    if (q.reviewAssignment.run(feedback, gradeId, id).changes === 0) {
+      db.exec('ROLLBACK');
+      return false;
+    }
+    db.exec('COMMIT');
+    return true;
+  } catch (err) {
+    db.exec('ROLLBACK');
+    throw err;
+  }
+}
+
+export const listPhotos = (assignmentId) => q.listPhotos.all(assignmentId);
+export const countPhotos = (assignmentId, author) => q.countPhotos.get(assignmentId, author).n;
+export const addPhoto = (assignmentId, author, file, mime) =>
+  Number(q.addPhoto.run(assignmentId, author, file, mime).lastInsertRowid);
+export const getPhoto = (id) => q.getPhoto.get(id);
+export const deletePhoto = (id) => q.deletePhoto.run(id);
+export const photoFilesOfAssignment = (id) => q.photoFilesOfAssignment.all(id).map((r) => r.file);
+export const photoFilesOfStudent = (id) => q.photoFilesOfStudent.all(id).map((r) => r.file);
+
+// ---------- Push-подписки ----------
+export const savePushSubscription = (studentId, { endpoint, p256dh, auth }) =>
+  q.savePushSubscription.run(studentId, endpoint, p256dh, auth);
+export const deletePushSubscription = (endpoint) => q.deletePushSubscription.run(endpoint);
+export const listPushSubscriptions = (studentId) => q.listPushSubscriptions.all(studentId);
+
+// Папка для фото — рядом с файлом базы (в Docker это том app-data)
+export const UPLOADS_DIR = path.join(path.dirname(DB_PATH), 'uploads');
+

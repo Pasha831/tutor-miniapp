@@ -1,5 +1,7 @@
 // Сервер Mini App: раздаёт фронтенд из public/ и REST API для учеников и оценок.
 import express from 'express';
+import crypto from 'node:crypto';
+import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { telegramAuth, requireTutor, requireStudent } from './auth.js';
@@ -9,6 +11,7 @@ import {
 } from './session.js';
 import * as db from './db.js';
 import { randomQuote } from './quotes.js';
+import { notifyStudent, vapidPublicKey } from './push.js';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const PORT = process.env.PORT || 3000;
@@ -91,6 +94,65 @@ app.post('/api/logout', (req, res) => {
   res.status(204).end();
 });
 
+// ---------- Помощники: задания и фото ----------
+
+const MAX_PHOTOS = 10;           // на задание от каждой стороны
+const MAX_TEXT = 2000;
+const IMAGE_EXT = { 'image/jpeg': 'jpg', 'image/png': 'png', 'image/webp': 'webp' };
+
+// Фото приходит «как есть» в теле запроса (Content-Type: image/jpeg), без multipart:
+// браузер сам сжимает снимок и шлёт по одному. 8 МБ — с запасом на один кадр.
+const rawImage = express.raw({ type: Object.keys(IMAGE_EXT), limit: '8mb' });
+
+// Тип картинки определяем по первым байтам файла, а не по заголовку запроса:
+// заголовок может соврать, а под видом фото можно прислать что угодно.
+function sniffImage(buf) {
+  if (!Buffer.isBuffer(buf) || buf.length < 12) return null;
+  if (buf[0] === 0xff && buf[1] === 0xd8 && buf[2] === 0xff) return 'image/jpeg';
+  if (buf.subarray(0, 8).equals(Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]))) return 'image/png';
+  if (buf.toString('ascii', 0, 4) === 'RIFF' && buf.toString('ascii', 8, 12) === 'WEBP') return 'image/webp';
+  return null;
+}
+
+function savePhoto(req, res, assignmentId, author) {
+  const mime = sniffImage(req.body);
+  if (!mime) return res.status(400).json({ error: 'Нужна картинка: JPEG, PNG или WebP' });
+  if (db.countPhotos(assignmentId, author) >= MAX_PHOTOS) {
+    return res.status(400).json({ error: `Не больше ${MAX_PHOTOS} фото` });
+  }
+  // Имя файла случайное: по нему нельзя угадать чужие фото, и пользователь не влияет на путь
+  const file = `${crypto.randomUUID()}.${IMAGE_EXT[mime]}`;
+  fs.mkdirSync(db.UPLOADS_DIR, { recursive: true });
+  fs.writeFileSync(path.join(db.UPLOADS_DIR, file), req.body);
+  res.status(201).json({ id: db.addPhoto(assignmentId, author, file, mime) });
+}
+
+function removeFiles(files) {
+  for (const f of files) fs.rm(path.join(db.UPLOADS_DIR, f), { force: true }, () => {});
+}
+
+// Срок — дата YYYY-MM-DD, настоящая (не 2026-02-31)
+function validDate(value) {
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(String(value))) return false;
+  const d = new Date(`${value}T00:00:00Z`);
+  return !Number.isNaN(d) && d.toISOString().slice(0, 10) === value;
+}
+
+const shortDate = (ymd) => new Date(`${ymd}T00:00:00Z`)
+  .toLocaleDateString('ru-RU', { day: 'numeric', month: 'short', timeZone: 'UTC' });
+
+const snippet = (text, n = 80) => (text.length > n ? `${text.slice(0, n - 1)}…` : text);
+
+// Задание целиком — для экрана задания у репетитора и у ученика
+function assignmentDetails(a) {
+  return {
+    id: a.id, text: a.text, due_date: a.due_date, status: a.status, created_at: a.created_at,
+    student_comment: a.student_comment, submitted_at: a.submitted_at,
+    feedback: a.feedback, reviewed_at: a.reviewed_at, grade: a.grade,
+    photos: db.listPhotos(a.id),
+  };
+}
+
 // ---------- API (только для вошедших) ----------
 
 const api = express.Router();
@@ -121,6 +183,82 @@ api.get('/quote', (req, res) => {
 api.get('/my/grades', requireStudent, (req, res) => {
   const { id, name } = db.getStudentSession(req.studentId);
   res.json({ student: { id, name }, grades: db.listGrades(id) });
+});
+
+// Задание ученика: только своё
+function loadMyAssignment(req, res, next) {
+  const a = db.getAssignment(Number(req.params.id));
+  if (!a || a.student_id !== req.studentId) return res.status(404).json({ error: 'Задание не найдено' });
+  req.assignment = a;
+  next();
+}
+
+api.get('/my/assignments', requireStudent, (req, res) => {
+  res.json(db.listAssignments(req.studentId));
+});
+
+// Открыл задание — значит, увидел: снимаем отметку «новое» / «проверено»
+api.get('/my/assignments/:id', requireStudent, loadMyAssignment, (req, res) => {
+  db.markAssignmentSeen(req.assignment.id);
+  res.json(assignmentDetails(req.assignment));
+});
+
+// Фото к решению — только пока задание не сдано
+api.post('/my/assignments/:id/photos', requireStudent, loadMyAssignment, rawImage, (req, res) => {
+  if (req.assignment.status !== 'assigned') return res.status(409).json({ error: 'Задание уже сдано' });
+  savePhoto(req, res, req.assignment.id, 'student');
+});
+
+api.post('/my/assignments/:id/submit', requireStudent, loadMyAssignment, (req, res) => {
+  const comment = String(req.body?.comment || '').trim().slice(0, MAX_TEXT) || null;
+  if (!db.submitAssignment(req.assignment.id, comment)) {
+    return res.status(409).json({ error: 'Задание уже сдано' });
+  }
+  res.json(assignmentDetails(db.getAssignment(req.assignment.id)));
+});
+
+// Push: публичный ключ сервера и подписка устройства ученика
+api.get('/push/key', requireStudent, (req, res) => res.json({ publicKey: vapidPublicKey() }));
+
+api.post('/push/subscribe', requireStudent, (req, res) => {
+  const { endpoint, keys } = req.body || {};
+  if (typeof endpoint !== 'string' || !/^https:\/\//.test(endpoint) || !keys?.p256dh || !keys?.auth) {
+    return res.status(400).json({ error: 'Неверная подписка' });
+  }
+  db.savePushSubscription(req.studentId, { endpoint, p256dh: String(keys.p256dh), auth: String(keys.auth) });
+  res.status(201).json({ ok: true });
+});
+
+api.post('/push/unsubscribe', requireStudent, (req, res) => {
+  db.deletePushSubscription(String(req.body?.endpoint || ''));
+  res.status(204).end();
+});
+
+// ---------- Фото: и репетитору, и ученику ----------
+
+// Фото видят только ученик, к чьему заданию оно прикреплено, и его репетитор
+function loadPhoto(req, res, next) {
+  const p = db.getPhoto(Number(req.params.id));
+  const allowed = p && ((req.tutorId && p.tutor_id === req.tutorId) || (req.studentId && p.student_id === req.studentId));
+  if (!allowed) return res.status(404).json({ error: 'Фото не найдено' });
+  req.photo = p;
+  next();
+}
+
+api.get('/photos/:id', loadPhoto, (req, res) => {
+  // Содержимое фото никогда не меняется — пусть браузер держит его в своём кэше
+  res.set('Cache-Control', 'private, max-age=604800, immutable');
+  res.type(req.photo.mime).sendFile(path.join(db.UPLOADS_DIR, req.photo.file));
+});
+
+// Удалить можно только своё фото: репетитор — фото условия, ученик — решения до сдачи
+api.delete('/photos/:id', loadPhoto, (req, res) => {
+  const p = req.photo;
+  const mine = req.tutorId ? p.author === 'tutor' : p.author === 'student' && p.status === 'assigned';
+  if (!mine) return res.status(403).json({ error: 'Это фото удалить нельзя' });
+  db.deletePhoto(p.id);
+  removeFiles([p.file]);
+  res.status(204).end();
 });
 
 // ---------- Раздел репетитора ----------
@@ -183,7 +321,9 @@ tutor.post('/students/:id/access', loadStudent, (req, res) => {
 });
 
 tutor.delete('/students/:id', loadStudent, (req, res) => {
-  db.deleteStudent(req.student.id, req.tutorId);
+  const files = db.photoFilesOfStudent(req.student.id);
+  db.deleteStudent(req.student.id, req.tutorId); // задания и фото в базе удалятся каскадом
+  removeFiles(files);
   res.status(204).end();
 });
 
@@ -200,6 +340,69 @@ tutor.post('/students/:id/grades', loadStudent, (req, res) => {
   res.status(201).json({ id: db.addGrade(req.student.id, value, comment) });
 });
 
+// ---------- Задания: репетитор ----------
+
+function loadTutorAssignment(req, res, next) {
+  const a = db.getAssignment(Number(req.params.id));
+  if (!a || a.tutor_id !== req.tutorId) return res.status(404).json({ error: 'Задание не найдено' });
+  req.assignment = a;
+  next();
+}
+
+tutor.get('/students/:id/assignments', loadStudent, (req, res) => {
+  res.json(db.listAssignments(req.student.id));
+});
+
+tutor.post('/students/:id/assignments', loadStudent, (req, res) => {
+  const text = String(req.body?.text || '').trim();
+  const due = String(req.body?.due_date || '');
+  if (!text || text.length > MAX_TEXT) return res.status(400).json({ error: `Опишите задание (до ${MAX_TEXT} символов)` });
+  if (!validDate(due)) return res.status(400).json({ error: 'Укажите срок' });
+
+  const id = db.addAssignment(req.student.id, text, due);
+  notifyStudent(req.student.id, {
+    title: '📝 Новое задание',
+    body: `${snippet(text)} — до ${shortDate(due)}`,
+    url: `/#task-${id}`,
+  });
+  res.status(201).json({ id });
+});
+
+tutor.get('/assignments/:id', loadTutorAssignment, (req, res) => {
+  res.json(assignmentDetails(req.assignment));
+});
+
+tutor.post('/assignments/:id/photos', loadTutorAssignment, rawImage, (req, res) => {
+  savePhoto(req, res, req.assignment.id, 'tutor');
+});
+
+// Проверка: оценка 1–5 (обязательна) и отзыв. Оценка попадает в общую историю ученика.
+tutor.post('/assignments/:id/review', loadTutorAssignment, (req, res) => {
+  const a = req.assignment;
+  const value = Number(req.body?.value);
+  const feedback = String(req.body?.feedback || '').trim().slice(0, MAX_TEXT) || null;
+  if (!Number.isInteger(value) || value < 1 || value > 5) return res.status(400).json({ error: 'Оценка от 1 до 5' });
+  if (!db.reviewAssignment(a.id, a.student_id, value, feedback)) {
+    return res.status(409).json({ error: 'Задание уже проверено' });
+  }
+  notifyStudent(a.student_id, {
+    title: `✅ Задание проверено: ${value}`,
+    body: feedback ? snippet(feedback) : snippet(a.text),
+    url: `/#task-${a.id}`,
+  });
+  res.json(assignmentDetails(db.getAssignment(a.id)));
+});
+
+// Удаление задания: вместе с фото и оценкой за него
+tutor.delete('/assignments/:id', loadTutorAssignment, (req, res) => {
+  const a = req.assignment;
+  const files = db.photoFilesOfAssignment(a.id);
+  db.deleteAssignment(a.id);
+  if (a.grade_id) db.deleteGrade(a.grade_id, req.tutorId);
+  removeFiles(files);
+  res.status(204).end();
+});
+
 tutor.delete('/grades/:id', (req, res) => {
   if (!db.deleteGrade(Number(req.params.id), req.tutorId)) {
     return res.status(404).json({ error: 'Оценка не найдена' });
@@ -209,6 +412,13 @@ tutor.delete('/grades/:id', (req, res) => {
 
 api.use(tutor);
 app.use('/api', api);
+
+// Слишком большое фото или битый JSON: отвечаем понятным JSON, а не HTML-страницей ошибки
+app.use((err, req, res, next) => {
+  if (err.type === 'entity.too.large') return res.status(413).json({ error: 'Файл слишком большой (до 8 МБ)' });
+  if (err.type === 'entity.parse.failed') return res.status(400).json({ error: 'Неверный формат запроса' });
+  next(err);
+});
 
 // PORT=0 — «любой свободный порт» (так сервер запускают тесты), поэтому
 // печатаем реальный порт из server.address(), а не переменную PORT.
