@@ -79,7 +79,11 @@ const q = {
   listGrades: db.prepare(
     'SELECT id, value, comment, created_at FROM grades WHERE student_id = ? ORDER BY id DESC',
   ),
-  addGrade: db.prepare('INSERT INTO grades (student_id, value, comment) VALUES (?, ?, ?)'),
+  // created_at можно передать явно (демо-данные «из прошлого»), иначе — текущее время
+  addGrade: db.prepare(`
+    INSERT INTO grades (student_id, value, comment, created_at)
+    VALUES (?, ?, ?, COALESCE(?, datetime('now')))
+  `),
   // Удаляем оценку, только если её ученик принадлежит этому репетитору.
   deleteGrade: db.prepare(`
     DELETE FROM grades
@@ -93,8 +97,8 @@ export const addStudent = (tutorId, name) =>
   ({ id: Number(q.addStudent.run(tutorId, name).lastInsertRowid), name });
 export const deleteStudent = (id, tutorId) => q.deleteStudent.run(id, tutorId).changes > 0;
 export const listGrades = (studentId) => q.listGrades.all(studentId);
-export const addGrade = (studentId, value, comment) =>
-  Number(q.addGrade.run(studentId, value, comment).lastInsertRowid);
+export const addGrade = (studentId, value, comment, createdAt = null) =>
+  Number(q.addGrade.run(studentId, value, comment, createdAt).lastInsertRowid);
 export const deleteGrade = (id, tutorId) => q.deleteGrade.run(id, tutorId).changes > 0;
 
 export const findStudentByLogin = (login) => q.findStudentByLogin.get(login);
