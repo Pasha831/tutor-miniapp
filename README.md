@@ -9,6 +9,7 @@
 |---|---|
 | `server.js` | Express: раздаёт `public/` и REST API `/api/...` |
 | `auth.js` | Проверка подписи `initData` токеном бота: так сервер узнаёт, кто открыл приложение |
+| `quotes.js` | Пул мотивирующих цитат для главной ученика (добавлять новые — сюда) |
 | `db.js` | SQLite (`node:sqlite`, встроен в Node), файл `data/tutor.db` |
 | `public/` | Фронтенд без фреймворков + SDK `telegram-web-app.js` |
 | `test/`, `e2e/` | Тесты: юнит и API (`npm test`), браузерные E2E (`npm run test:e2e`) |

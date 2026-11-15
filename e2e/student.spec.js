@@ -67,8 +67,22 @@ test('репетитор выдаёт доступ, ученик входит и
   const studentContext = await browser.newContext();
   const kid = await studentContext.newPage();
   await loginStudent(kid, creds.login, creds.password);
+
+  // Главная: приветствие по имени, цитата, плитки со сводкой
+  await expect(kid.getByRole('heading', { name: 'Привет, Ученица 👋' })).toBeVisible();
+  await expect(kid.locator('#me-quote-text')).not.toBeEmpty();
+  await expect(kid.locator('#tile-grades')).toContainText('Средний балл: 4.0');
+  await expect(kid.locator('#tile-grades')).toContainText('1 оценка');
+  await expect(kid.locator('#tile-grades')).toContainText('Последняя: 4');
+  await expect(kid.locator('#tile-tasks')).toContainText('Заданий пока нет');
+  await expect(kid.locator('#tile-grades')).toContainText('Все оценки ›');
+  // Ни оценок поставить, ни учеников увидеть ученик не может
+  await expect(kid.locator('#grade-buttons')).toBeHidden();
+  await expect(kid.locator('#screen-list')).toBeHidden();
+
+  // Плитка «Оценки» → все оценки
+  await kid.locator('#tile-grades').click();
   await expect(kid.getByRole('heading', { name: 'Мои оценки' })).toBeVisible();
-  await expect(kid.locator('#me-hello')).toContainText(name);
   await expect(kid.locator('#me-avg')).toHaveText('4.0');
   // Кружок среднего балла окрашен по оценке, а не серым «нет оценок»
   const [avgColor, hintColor] = await kid.evaluate(() => [
@@ -78,13 +92,18 @@ test('репетитор выдаёт доступ, ученик входит и
   expect(avgColor).not.toBe(hintColor);
   await expect(kid.locator('#me-grades li')).toHaveCount(1);
   await expect(kid.locator('#me-grades')).toContainText('Хорошая работа');
-  // Ни оценок поставить, ни учеников увидеть ученик не может
-  await expect(kid.locator('#grade-buttons')).toBeHidden();
-  await expect(kid.locator('#screen-list')).toBeHidden();
+
+  // Назад на главную — кнопкой и кнопкой «Назад» браузера (свайпом на iPhone)
+  await kid.getByRole('button', { name: '‹ Главная' }).click();
+  await expect(kid.getByRole('heading', { name: 'Привет, Ученица 👋' })).toBeVisible();
+  await kid.locator('#tile-grades').click();
+  await expect(kid.getByRole('heading', { name: 'Мои оценки' })).toBeVisible();
+  await kid.goBack();
+  await expect(kid.getByRole('heading', { name: 'Привет, Ученица 👋' })).toBeVisible();
 
   // Сессия ученика переживает перезагрузку, «Выйти» возвращает на вход
   await kid.reload();
-  await expect(kid.getByRole('heading', { name: 'Мои оценки' })).toBeVisible();
+  await expect(kid.getByRole('heading', { name: 'Привет, Ученица 👋' })).toBeVisible();
   kid.once('dialog', (d) => d.accept());
   await kid.getByRole('button', { name: 'Выйти' }).click();
   await expect(kid.locator('#screen-login')).toBeVisible();
@@ -106,7 +125,7 @@ test('новый пароль: старый перестаёт подходит�
   await expect(kid.getByRole('alert')).toHaveText('Неверный логин или пароль');
   await kid.getByPlaceholder('Пароль').fill(second);
   await kid.getByRole('button', { name: 'Войти' }).click();
-  await expect(kid.getByRole('heading', { name: 'Мои оценки' })).toBeVisible();
+  await expect(kid.getByRole('heading', { name: /^Привет, Сброс/ })).toBeVisible();
   await ctx.close();
 });
 
@@ -130,3 +149,37 @@ test('доступ можно выдать позже на карточке уч
   await page.getByRole('button', { name: '‹ Ученики' }).click();
   await expect(page.locator('#students li', { hasText: name })).toContainText(`🔑 ${login}`);
 });
+
+test('при каждом новом входе ученик видит другую цитату', async ({ page }) => {
+  await loginTutor(page);
+  const creds = await addStudentWithLogin(page, uniq('Цитаты '), uniq('quotes'));
+  page.once('dialog', (d) => d.accept());
+  await page.getByRole('button', { name: '‹ Ученики' }).click();
+  await page.getByRole('button', { name: 'Выйти' }).click();
+
+  const seen = [];
+  for (let i = 0; i < 3; i++) {
+    await loginStudent(page, creds.login, creds.password);
+    await expect(page.locator('#me-quote-text')).not.toBeEmpty();
+    seen.push(await page.locator('#me-quote-text').textContent());
+    page.once('dialog', (d) => d.accept());
+    await page.getByRole('button', { name: 'Выйти' }).click();
+    await expect(page.locator('#screen-login')).toBeVisible();
+  }
+  expect(seen[1]).not.toBe(seen[0]);
+  expect(seen[2]).not.toBe(seen[1]);
+});
+
+test('ученик без оценок: на плитке «Оценок пока нет», на экране оценок — прочерк', async ({ page, browser }) => {
+  await loginTutor(page);
+  const creds = await addStudentWithLogin(page, uniq('Новичок '), uniq('newbie'));
+  const ctx = await browser.newContext();
+  const kid = await ctx.newPage();
+  await loginStudent(kid, creds.login, creds.password);
+  await expect(kid.locator('#tile-grades')).toContainText('Оценок пока нет');
+  await kid.locator('#tile-grades').click();
+  await expect(kid.locator('#me-avg')).toHaveText('—');
+  await expect(kid.locator('#me-empty')).toBeVisible();
+  await ctx.close();
+});
+

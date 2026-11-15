@@ -103,13 +103,37 @@
     <button id="delete-student" class="danger-link">Удалить ученика</button>
   </section>
 
-  <!-- Экран ученика: свои оценки, только просмотр -->
+  <!-- Экран ученика 1: главная — приветствие, цитата и плитки-разделы -->
   <section id="screen-me" hidden>
-    <div class="title-row">
-      <h1>Мои оценки</h1>
+    <div class="home-top">
       <button id="me-logout" class="link-btn">Выйти</button>
     </div>
-    <p id="me-hello" class="hint"></p>
+    <h1 id="me-hello" class="home-hello"></h1>
+    <figure id="me-quote" class="quote" hidden>
+      <blockquote id="me-quote-text"></blockquote>
+      <figcaption id="me-quote-author"></figcaption>
+    </figure>
+
+    <!-- Плитки. Новые разделы — просто ещё одна .tile в этой сетке -->
+    <div class="tiles">
+      <button id="tile-grades" class="tile tile-mint" type="button">
+        <span class="tile-title">Оценки</span>
+        <span id="tile-grades-info" class="tile-info"></span>
+        <span class="tile-more">Все оценки ›</span>
+        <span class="tile-emoji" aria-hidden="true">🏆</span>
+      </button>
+      <div id="tile-tasks" class="tile tile-peach">
+        <span class="tile-title">Задания</span>
+        <span class="tile-info">Заданий пока нет.<br>Их пришлёт репетитор</span>
+        <span class="tile-emoji" aria-hidden="true">📝</span>
+      </div>
+    </div>
+  </section>
+
+  <!-- Экран ученика 2: все оценки, только просмотр -->
+  <section id="screen-my-grades" hidden>
+    <button id="my-grades-back" class="back-btn">‹ Главная</button>
+    <h1>Мои оценки</h1>
 
     <div class="card me-summary">
       <div id="me-avg" class="me-avg">—</div>

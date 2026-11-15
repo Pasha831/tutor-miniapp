@@ -32,6 +32,12 @@
 
   --seg-active: #ffffff;   /* выбранная вкладка переключателя */
 
+  /* Пастельные плитки на главной ученика: фон и цвет текста */
+  --tile-mint: #dcf3ec;   --tile-mint-text: #135e48;
+  --tile-peach: #fde6dc;  --tile-peach-text: #8a3b1d;
+  --tile-lilac: #e4e5f6;  --tile-lilac-text: #333a86;
+  --tile-sand: #fbf0d6;   --tile-sand-text: #7a5a10;
+
   --radius: 16px;
   --radius-sm: 12px;
 }
@@ -47,6 +53,10 @@
     --line: rgba(255, 255, 255, .07);
     --shadow: none;
     --seg-active: #3b3d44;
+    --tile-mint: #183a31;   --tile-mint-text: #a6e8d2;
+    --tile-peach: #42271d;  --tile-peach-text: #f8c4ad;
+    --tile-lilac: #282a4a;  --tile-lilac-text: #c3c7f5;
+    --tile-sand: #3d3219;   --tile-sand-text: #f0d698;
     --g1: #f07171;
     --g2: #f5904f;
     --g3: #e9b949;
@@ -287,3 +297,45 @@ button:disabled { opacity: .4; }
   background: color-mix(in srgb, var(--g, var(--hint)) var(--tint), transparent);
 }
 .me-avg-label { font-weight: 600; font-size: 17px; }
+
+/* ---------- Главная ученика ---------- */
+.home-top { display: flex; justify-content: flex-end; min-height: 32px; }
+.home-hello { font-size: 32px; margin: 6px 0 10px; }
+
+/* Цитата под приветствием: спокойная, без кавычек-украшений */
+.quote { margin: 0 0 24px; }
+.quote blockquote { margin: 0; font-size: 17px; line-height: 1.4; color: var(--hint); }
+.quote figcaption { margin-top: 4px; font-size: 13px; color: var(--hint); opacity: .8; }
+.quote figcaption:empty { display: none; }
+.quote figcaption::before { content: '— '; }
+
+/* Плитки-разделы: 2 в ряд, эмодзи — как иллюстрация, срезанная краем */
+.tiles { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; }
+.tile {
+  --tile-bg: var(--tile-mint); --tile-text: var(--tile-mint-text);
+  position: relative; overflow: hidden;
+  display: flex; flex-direction: column; align-items: flex-start; gap: 6px;
+  min-height: 168px; padding: 16px;
+  border-radius: 20px;
+  background: var(--tile-bg); color: var(--tile-text);
+  text-align: left; font-weight: 400;
+}
+button.tile { cursor: pointer; }
+.tile-mint  { --tile-bg: var(--tile-mint);  --tile-text: var(--tile-mint-text); }
+.tile-peach { --tile-bg: var(--tile-peach); --tile-text: var(--tile-peach-text); }
+.tile-lilac { --tile-bg: var(--tile-lilac); --tile-text: var(--tile-lilac-text); }
+.tile-sand  { --tile-bg: var(--tile-sand);  --tile-text: var(--tile-sand-text); }
+.tile-title { font-size: 18px; font-weight: 700; letter-spacing: -.01em; }
+.tile-info { font-size: 13px; line-height: 1.45; opacity: .85; position: relative; z-index: 1; }
+.tile-info b { font-weight: 700; }
+.tile-emoji {
+  position: absolute; right: -10px; bottom: -14px;
+  font-size: 76px; line-height: 1;
+  transform: rotate(-12deg);
+  opacity: .9; pointer-events: none;
+}
+/* Подсказка «можно нажать» — внизу слева, эмодзи занимает правый угол */
+.tile-more { margin-top: auto; padding-top: 8px; font-size: 13px; font-weight: 600; position: relative; z-index: 1; }
+
+#screen-my-grades h1 { margin-bottom: 16px; }
+

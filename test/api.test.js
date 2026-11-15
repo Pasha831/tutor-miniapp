@@ -220,6 +220,18 @@ describe('доступ ученика', () => {
     assert.equal((await as('DELETE', `/students/${kid.id}`)).status, 403);
   });
 
+  test('цитата: доступна вошедшим, exclude не даёт повториться, без входа — 401', async () => {
+    const { data: kid } = await asTutor('POST', '/students', { name: 'Цитатник', login: 'quotes.kid' });
+    const { cookie } = await loginStudent('quotes.kid', kid.password);
+    for (let i = 0; i < 20; i++) {
+      const res = await srv.request('GET', '/api/quote?exclude=0', { cookie });
+      assert.equal(res.status, 200);
+      assert.notEqual(res.data.id, 0);
+      assert.ok(res.data.text);
+    }
+    assert.equal((await srv.request('GET', '/api/quote')).status, 401);
+  });
+
   test('репетитору закрыт раздел ученика', async () => {
     assert.deepEqual((await asTutor('GET', '/me')).data, { role: 'tutor' });
     assert.equal((await asTutor('GET', '/my/grades')).status, 403);

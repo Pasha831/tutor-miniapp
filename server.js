@@ -8,6 +8,7 @@ import {
   SESSION_TTL_SEC, COOKIE_NAME,
 } from './session.js';
 import * as db from './db.js';
+import { randomQuote } from './quotes.js';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const PORT = process.env.PORT || 3000;
@@ -110,6 +111,12 @@ api.get('/me', (req, res) => {
 });
 
 // ---------- Раздел ученика: только просмотр своих оценок ----------
+
+// Цитата для главной: каждый раз новая. exclude — номер прошлой, чтобы не повторяться.
+api.get('/quote', (req, res) => {
+  const exclude = req.query.exclude === undefined ? undefined : Number(req.query.exclude);
+  res.json(randomQuote(exclude));
+});
 
 api.get('/my/grades', requireStudent, (req, res) => {
   const { id, name } = db.getStudentSession(req.studentId);

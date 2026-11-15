@@ -95,7 +95,7 @@ function plural(n, one, few, many) {
 // ---------- Экран входа ----------
 
 // Все экраны приложения. show('screen-me') показывает один и прячет остальные.
-const SCREENS = ['screen-login', 'screen-list', 'screen-student', 'screen-me'];
+const SCREENS = ['screen-login', 'screen-list', 'screen-student', 'screen-me', 'screen-my-grades'];
 function show(id) {
   for (const s of SCREENS) $(s).hidden = s !== id;
 }
@@ -167,6 +167,7 @@ $('login-form').onsubmit = async (e) => {
 async function logout() {
   if (!(await confirmAction('Выйти из журнала?'))) return;
   await fetch('/api/logout', { method: 'POST' });
+  quoteShown = false;
   showLogin();
 }
 $('logout').onclick = logout;
@@ -332,14 +333,62 @@ $('access-form').onsubmit = (e) => {
   grantAccess(login);
 };
 
-// ---------- Экран ученика: свои оценки ----------
+// ---------- Экраны ученика ----------
 
+// Номер прошлой цитаты помним в браузере, чтобы при следующем входе показать другую.
+// localStorage может быть недоступен (приватный режим) — тогда просто без этого.
+const LAST_QUOTE_KEY = 'lastQuoteId';
+function readLastQuote() {
+  try { return localStorage.getItem(LAST_QUOTE_KEY); } catch { return null; }
+}
+function saveLastQuote(id) {
+  try { localStorage.setItem(LAST_QUOTE_KEY, String(id)); } catch { /* не страшно */ }
+}
+
+// Цитата грузится отдельно и не задерживает главную: не пришла — блок просто скрыт.
+async function loadQuote() {
+  try {
+    const last = readLastQuote();
+    const q = await api('GET', `/quote${last === null ? '' : `?exclude=${encodeURIComponent(last)}`}`);
+    $('me-quote-text').textContent = q.text;
+    $('me-quote-author').textContent = q.author || '';
+    $('me-quote').hidden = false;
+    saveLastQuote(q.id);
+  } catch {
+    $('me-quote').hidden = true;
+  }
+}
+
+const average = (grades) => grades.reduce((s, g) => s + g.value, 0) / grades.length;
+
+// Главная ученика: приветствие, цитата и плитки с краткой сводкой.
+let quoteShown = false; // цитата меняется при входе, а не при каждом возврате на главную
 async function showMe() {
   try {
     const { student, grades } = await api('GET', '/my/grades');
-    $('me-hello').textContent = `${student.name}, здесь все ваши оценки`;
+    const firstName = student.name.split(/\s+/)[0];
+    $('me-hello').textContent = `Привет, ${firstName} 👋`;
 
-    const avg = grades.length ? grades.reduce((s, g) => s + g.value, 0) / grades.length : 0;
+    $('tile-grades-info').replaceChildren(...(grades.length
+      ? [
+        'Средний балл: ', h('b', { textContent: average(grades).toFixed(1) }), h('br'),
+        `${grades.length} ${plural(grades.length, 'оценка', 'оценки', 'оценок')}`, h('br'),
+        'Последняя: ', h('b', { textContent: String(grades[0].value) }),
+      ]
+      : ['Оценок пока нет']));
+  } catch (err) {
+    showError(err);
+    if (err instanceof LoginRequired) return;
+  }
+  if (!quoteShown) { quoteShown = true; loadQuote(); }
+  show('screen-me');
+}
+
+// Все оценки ученика.
+async function showMyGrades({ push = true } = {}) {
+  try {
+    const { grades } = await api('GET', '/my/grades');
+    const avg = grades.length ? average(grades) : 0;
     $('me-avg').textContent = grades.length ? avg.toFixed(1) : '—';
     $('me-avg').dataset.g = grades.length ? Math.round(avg) : '';
     $('me-count').textContent = grades.length
@@ -358,10 +407,18 @@ async function showMe() {
     $('me-empty').hidden = grades.length > 0;
   } catch (err) {
     showError(err);
-    if (err instanceof LoginRequired) return;
+    return;
   }
-  show('screen-me');
+  if (push) history.pushState({ view: 'my-grades' }, '', '#my-grades');
+  show('screen-my-grades');
+  window.scrollTo(0, 0);
 }
+
+$('tile-grades').onclick = () => showMyGrades();
+$('my-grades-back').onclick = () => {
+  if (history.state?.view === 'my-grades') history.back();
+  else showMe();
+};
 
 // ---------- Навигация «назад» ----------
 // Открывая ученика, кладём запись в историю браузера (pushState). Поэтому «назад»
@@ -374,7 +431,14 @@ function goBack() {
 }
 
 window.addEventListener('popstate', (e) => {
-  if (!$('screen-me').hidden || !$('screen-login').hidden) return; // у ученика и на входе истории нет
+  if (!$('screen-login').hidden) return; // на экране входа истории нет
+  // Ученик: главная ↔ «Мои оценки»
+  if (!$('screen-me').hidden || !$('screen-my-grades').hidden) {
+    if (e.state?.view === 'my-grades') showMyGrades({ push: false });
+    else showMe();
+    return;
+  }
+  // Репетитор: список ↔ карточка ученика
   if (e.state?.student) showStudent(e.state.student, { push: false });
   else showList();
 });
@@ -451,5 +515,5 @@ async function start() {
 
 // Если страницу перезагрузили на карточке ученика (#student-5) —
 // начинаем со списка, а адрес возвращаем к чистому.
-if (history.state?.student || location.hash) history.replaceState(null, '', location.pathname);
+if (history.state || location.hash) history.replaceState(null, '', location.pathname);
 start();
