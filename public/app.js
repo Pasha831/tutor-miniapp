@@ -1,0 +1,225 @@
+// Логика Mini App. Без фреймворков — чтобы открывалось мгновенно.
+const tg = window.Telegram?.WebApp;
+const inTelegram = Boolean(tg?.initData);
+
+// Нативные функции (кнопка "Назад", вибрация) трогаем только внутри Telegram:
+// в обычном браузере SDK считает их неподдерживаемыми.
+const native = inTelegram ? tg : null;
+
+if (native) {
+  native.ready();   // сообщаем Telegram, что приложение загрузилось (убирает лоадер)
+  native.expand();  // раскрываем на всю высоту
+}
+
+const $ = (id) => document.getElementById(id);
+
+// ---------- Помощники ----------
+
+// Каждый запрос подписываем initData — по ней сервер узнаёт репетитора.
+async function api(method, url, body) {
+  const res = await fetch('/api' + url, {
+    method,
+    headers: {
+      'Content-Type': 'application/json',
+      Authorization: `tma ${tg?.initData || ''}`,
+    },
+    body: body ? JSON.stringify(body) : undefined,
+  });
+  if (res.status === 204) return null;
+  const data = await res.json().catch(() => ({}));
+  if (!res.ok) throw new Error(data.error || `Ошибка ${res.status}`);
+  return data;
+}
+
+// Создание DOM-элемента. Текст ставим через textContent —
+// так имя вроде "<script>" не превратится в HTML (защита от XSS).
+function h(tag, { dataset, ...props } = {}, ...children) {
+  const el = Object.assign(document.createElement(tag), props);
+  // dataset — только для чтения, поэтому data-атрибуты копируем по одному
+  if (dataset) Object.assign(el.dataset, dataset);
+  for (const c of children) if (c != null) el.append(c);
+  return el;
+}
+
+function badge(value, text = value) {
+  return h('span', { className: 'badge', textContent: text, dataset: { g: Math.round(value) || '' } });
+}
+
+function haptic(type = 'success') {
+  native?.HapticFeedback?.notificationOccurred(type);
+}
+
+let toastTimer;
+function toast(text) {
+  const el = $('toast');
+  el.textContent = text;
+  el.hidden = false;
+  clearTimeout(toastTimer);
+  toastTimer = setTimeout(() => { el.hidden = true; }, 2500);
+}
+
+function showError(err) {
+  haptic('error');
+  toast(err.message);
+}
+
+// Подтверждение: в Telegram — нативный диалог, в браузере — обычный confirm.
+function confirmAction(text) {
+  return new Promise((resolve) => {
+    if (native?.showConfirm) native.showConfirm(text, resolve);
+    else resolve(window.confirm(text));
+  });
+}
+
+function formatDate(sqliteUtc) {
+  // SQLite хранит "YYYY-MM-DD HH:MM:SS" в UTC
+  return new Date(sqliteUtc.replace(' ', 'T') + 'Z')
+    .toLocaleDateString('ru-RU', { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' });
+}
+
+function plural(n, one, few, many) {
+  const m10 = n % 10, m100 = n % 100;
+  if (m10 === 1 && m100 !== 11) return one;
+  if (m10 >= 2 && m10 <= 4 && (m100 < 12 || m100 > 14)) return few;
+  return many;
+}
+
+// ---------- Экран "Ученики" ----------
+
+async function showList() {
+  currentStudentId = null;
+  $('screen-student').hidden = true;
+  $('screen-list').hidden = false;
+  native?.BackButton.hide();
+
+  try {
+    const students = await api('GET', '/students');
+    $('students').replaceChildren(...students.map((s) =>
+      h('li', { className: 'clickable', onclick: () => showStudent(s.id) },
+        h('div', { className: 'grow' },
+          h('div', { className: 'name', textContent: s.name }),
+          h('div', {
+            className: 'sub',
+            textContent: s.grades_count
+              ? `${s.grades_count} ${plural(s.grades_count, 'оценка', 'оценки', 'оценок')} · последняя ${s.last}`
+              : 'нет оценок',
+          }),
+        ),
+        s.grades_count ? badge(s.avg, s.avg.toFixed(1)) : null,
+      ),
+    ));
+    $('empty').hidden = students.length > 0;
+  } catch (err) {
+    showError(err);
+  }
+}
+
+$('add-form').onsubmit = async (e) => {
+  e.preventDefault();
+  const input = $('add-name');
+  const name = input.value.trim();
+  if (!name) return input.focus();
+  try {
+    await api('POST', '/students', { name });
+    input.value = '';
+    input.blur(); // прячем клавиатуру
+    haptic();
+    toast(`${name} добавлен(а)`);
+    showList();
+  } catch (err) {
+    showError(err);
+  }
+};
+
+// ---------- Экран "Ученик" ----------
+
+let currentStudentId = null;
+
+async function showStudent(id) {
+  currentStudentId = id;
+  $('screen-list').hidden = true;
+  $('screen-student').hidden = false;
+  native?.BackButton.show();
+  window.scrollTo(0, 0);
+
+  try {
+    const { student, grades } = await api('GET', `/students/${id}/grades`);
+    $('student-name').textContent = student.name;
+
+    const avg = grades.length ? grades.reduce((s, g) => s + g.value, 0) / grades.length : 0;
+    $('student-stats').textContent = grades.length
+      ? `Средний балл ${avg.toFixed(2)} · ${grades.length} ${plural(grades.length, 'оценка', 'оценки', 'оценок')}`
+      : '';
+
+    $('grades').replaceChildren(...grades.map((g) =>
+      h('li', {},
+        badge(g.value),
+        h('div', { className: 'grow' },
+          g.comment ? h('div', { textContent: g.comment }) : null,
+          h('div', { className: 'sub', textContent: formatDate(g.created_at) }),
+        ),
+        h('button', {
+          className: 'icon-btn',
+          textContent: '✕',
+          ariaLabel: 'Удалить оценку',
+          onclick: () => deleteGrade(g),
+        }),
+      ),
+    ));
+    $('no-grades').hidden = grades.length > 0;
+  } catch (err) {
+    showError(err);
+    showList();
+  }
+}
+
+// Нажатие на 1–5 сразу ставит оценку — самый быстрый сценарий для репетитора.
+$('grade-buttons').onclick = async (e) => {
+  const value = Number(e.target.dataset?.v);
+  if (!value || currentStudentId == null) return;
+  const buttons = $('grade-buttons').querySelectorAll('button');
+  buttons.forEach((b) => { b.disabled = true; });
+  try {
+    await api('POST', `/students/${currentStudentId}/grades`, {
+      value,
+      comment: $('grade-comment').value,
+    });
+    $('grade-comment').value = '';
+    haptic();
+    toast(`Оценка ${value} поставлена`);
+    await showStudent(currentStudentId);
+  } catch (err) {
+    showError(err);
+  } finally {
+    buttons.forEach((b) => { b.disabled = false; });
+  }
+};
+
+async function deleteGrade(g) {
+  if (!(await confirmAction(`Удалить оценку ${g.value}?`))) return;
+  try {
+    await api('DELETE', `/grades/${g.id}`);
+    haptic('warning');
+    showStudent(currentStudentId);
+  } catch (err) {
+    showError(err);
+  }
+}
+
+$('delete-student').onclick = async () => {
+  const name = $('student-name').textContent;
+  if (!(await confirmAction(`Удалить ученика «${name}» и все его оценки?`))) return;
+  try {
+    await api('DELETE', `/students/${currentStudentId}`);
+    haptic('warning');
+    toast(`${name} удалён(а)`);
+    showList();
+  } catch (err) {
+    showError(err);
+  }
+};
+
+// Системная кнопка "Назад" в шапке Telegram
+native?.BackButton.onClick(showList);
+
+showList();

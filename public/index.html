@@ -1,0 +1,46 @@
+<!doctype html>
+<html lang="ru">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no">
+  <title>Журнал репетитора</title>
+  <!-- SDK Telegram: даёт window.Telegram.WebApp (данные пользователя, тема, кнопки, вибрация) -->
+  <script src="https://telegram.org/js/telegram-web-app.js"></script>
+  <link rel="stylesheet" href="/style.css">
+</head>
+<body>
+  <!-- Экран 1: список учеников -->
+  <section id="screen-list">
+    <h1>Ученики</h1>
+    <form id="add-form" class="row">
+      <input id="add-name" placeholder="Имя нового ученика" maxlength="100" autocomplete="off" enterkeyhint="done">
+      <button type="submit">Добавить</button>
+    </form>
+    <ul id="students" class="list"></ul>
+    <p id="empty" class="hint center" hidden>Пока нет учеников — добавьте первого 👆</p>
+  </section>
+
+  <!-- Экран 2: карточка ученика -->
+  <section id="screen-student" hidden>
+    <h1 id="student-name"></h1>
+    <p id="student-stats" class="hint"></p>
+
+    <div class="card">
+      <input id="grade-comment" placeholder="Комментарий (необязательно)" maxlength="300" autocomplete="off">
+      <div class="grades-row" id="grade-buttons">
+        <button data-v="1">1</button><button data-v="2">2</button><button data-v="3">3</button><button data-v="4">4</button><button data-v="5">5</button>
+      </div>
+      <p class="hint center small">Нажмите на оценку, чтобы поставить её</p>
+    </div>
+
+    <h2>История</h2>
+    <ul id="grades" class="list"></ul>
+    <p id="no-grades" class="hint center" hidden>Оценок пока нет</p>
+
+    <button id="delete-student" class="danger-link">Удалить ученика</button>
+  </section>
+
+  <div id="toast" hidden></div>
+  <script src="/app.js"></script>
+</body>
+</html>
