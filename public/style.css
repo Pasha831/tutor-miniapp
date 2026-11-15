@@ -99,3 +99,15 @@ button:disabled { opacity: .4; }
   padding: 10px 16px; border-radius: 10px; font-size: 14px;
   max-width: calc(100% - 32px);
 }
+
+/* ---------- Экран входа ---------- */
+.login { max-width: 360px; margin: 12vh auto 0; text-align: center; }
+.login-icon { font-size: 48px; line-height: 1; margin-bottom: 8px; }
+.login h1 { margin-bottom: 4px; }
+.login-card { display: flex; flex-direction: column; gap: 10px; margin: 20px 0 12px; text-align: left; }
+.login-card button { padding: 13px; font-weight: 600; }
+.login-error { color: var(--danger); font-size: 14px; margin: 0 4px; }
+
+.title-row { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+.link-btn { background: none; color: var(--hint); padding: 6px 4px; font-size: 15px; }
+

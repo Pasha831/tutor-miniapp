@@ -9,9 +9,29 @@
   <link rel="stylesheet" href="/style.css">
 </head>
 <body>
+  <!-- Экран входа: показывается, только когда сервер ответил «нужно войти» -->
+  <section id="screen-login" class="login" hidden>
+    <div class="login-icon" aria-hidden="true">📒</div>
+    <h1>Журнал репетитора</h1>
+    <p class="hint">Введите пароль, чтобы открыть журнал</p>
+    <form id="login-form" class="card login-card">
+      <!-- Скрытый логин нужен менеджерам паролей (Связка ключей iCloud), чтобы они
+           предложили сохранить пароль и потом подставляли его сами -->
+      <input type="text" name="username" autocomplete="username" value="repetitor" hidden>
+      <input id="login-password" type="password" name="password" placeholder="Пароль"
+             autocomplete="current-password" enterkeyhint="go" required>
+      <p id="login-error" class="login-error" role="alert" hidden></p>
+      <button id="login-submit" type="submit">Войти</button>
+    </form>
+    <p class="hint small center">После входа пароль не понадобится 30 дней</p>
+  </section>
+
   <!-- Экран 1: список учеников -->
-  <section id="screen-list">
-    <h1>Ученики</h1>
+  <section id="screen-list" hidden>
+    <div class="title-row">
+      <h1>Ученики</h1>
+      <button id="logout" class="link-btn" hidden>Выйти</button>
+    </div>
     <form id="add-form" class="row">
       <input id="add-name" placeholder="Имя нового ученика" maxlength="100" autocomplete="off" enterkeyhint="done">
       <button type="submit">Добавить</button>

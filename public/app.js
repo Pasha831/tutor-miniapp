@@ -15,18 +15,25 @@ const $ = (id) => document.getElementById(id);
 
 // ---------- Помощники ----------
 
-// Каждый запрос подписываем initData — по ней сервер узнаёт репетитора.
+// Ошибка «нужно войти»: экран входа уже показан, всплывашка с ошибкой не нужна.
+class LoginRequired extends Error {}
+
+// Внутри Telegram каждый запрос подписываем initData — по ней сервер узнаёт репетитора.
+// В браузере заголовок не шлём: там вход по паролю, и браузер сам прикладывает cookie сессии.
 async function api(method, url, body) {
+  const headers = { 'Content-Type': 'application/json' };
+  if (inTelegram) headers.Authorization = `tma ${tg.initData}`;
   const res = await fetch('/api' + url, {
     method,
-    headers: {
-      'Content-Type': 'application/json',
-      Authorization: `tma ${tg?.initData || ''}`,
-    },
+    headers,
     body: body ? JSON.stringify(body) : undefined,
   });
   if (res.status === 204) return null;
   const data = await res.json().catch(() => ({}));
+  if (res.status === 401 && data.login) {
+    showLogin();
+    throw new LoginRequired();
+  }
   if (!res.ok) throw new Error(data.error || `Ошибка ${res.status}`);
   return data;
 }
@@ -59,6 +66,7 @@ function toast(text) {
 }
 
 function showError(err) {
+  if (err instanceof LoginRequired) return;
   haptic('error');
   toast(err.message);
 }
@@ -84,10 +92,63 @@ function plural(n, one, few, many) {
   return many;
 }
 
+// ---------- Экран входа ----------
+
+function showLogin() {
+  currentStudentId = null;
+  $('screen-list').hidden = true;
+  $('screen-student').hidden = true;
+  $('screen-login').hidden = false;
+  native?.BackButton.hide();
+  $('login-password').focus();
+}
+
+$('login-form').onsubmit = async (e) => {
+  e.preventDefault();
+  const input = $('login-password');
+  const button = $('login-submit');
+  const error = $('login-error');
+  error.hidden = true;
+  button.disabled = true;
+  button.textContent = 'Входим…';
+  try {
+    // /api/login — не через api(): там 401 значит «неверный пароль», а не «покажи вход»
+    const res = await fetch('/api/login', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ password: input.value }),
+    });
+    if (!res.ok) {
+      const data = await res.json().catch(() => ({}));
+      throw new Error(data.error || `Ошибка ${res.status}`);
+    }
+    input.value = '';
+    input.blur();
+    $('screen-login').hidden = true;
+    $('logout').hidden = false;
+    showList();
+  } catch (err) {
+    error.textContent = err.message;
+    error.hidden = false;
+    input.select();
+    haptic('error');
+  } finally {
+    button.disabled = false;
+    button.textContent = 'Войти';
+  }
+};
+
+$('logout').onclick = async () => {
+  if (!(await confirmAction('Выйти из журнала?'))) return;
+  await fetch('/api/logout', { method: 'POST' });
+  showLogin();
+};
+
 // ---------- Экран "Ученики" ----------
 
 async function showList() {
   currentStudentId = null;
+  $('screen-login').hidden = true;
   $('screen-student').hidden = true;
   $('screen-list').hidden = false;
   native?.BackButton.hide();
@@ -221,5 +282,9 @@ $('delete-student').onclick = async () => {
 
 // Системная кнопка "Назад" в шапке Telegram
 native?.BackButton.onClick(showList);
+
+// Кнопка «Выйти» имеет смысл только при входе по паролю, то есть вне Telegram.
+// Если сервер в DEV_MODE, выход ничего не изменит — это нормально для разработки.
+$('logout').hidden = inTelegram;
 
 showList();

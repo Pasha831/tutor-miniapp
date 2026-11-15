@@ -3,7 +3,7 @@ FROM node:24-alpine
 WORKDIR /app
 COPY package.json package-lock.json ./
 RUN npm ci --omit=dev
-COPY server.js db.js auth.js ./
+COPY server.js db.js auth.js session.js ./
 COPY public ./public
 ENV NODE_ENV=production
 EXPOSE 3000

@@ -1,15 +1,17 @@
 # Запуск на сервере: docker compose up -d --build  (переменные — в .env, см. .env.example)
 #
-# Два режима:
+# Режимы входа (можно оба сразу):
 #  - Telegram Mini App: в .env есть BOT_TOKEN, вход через подпись Telegram.
-#  - Обычный сайт с паролем: DEV_MODE=1 + CADDYFILE=Caddyfile.password
-#    + AUTH_USER/AUTH_HASH (их записывает `npm run set-password`).
+#  - Обычный сайт: экран входа с паролем. PASSWORD_HASH и SESSION_SECRET
+#    записывает в .env `npm run set-password -- root@IP`.
 services:
   app:
     build: .
     restart: unless-stopped
     environment:
       BOT_TOKEN: ${BOT_TOKEN:-}
+      PASSWORD_HASH: ${PASSWORD_HASH:-}
+      SESSION_SECRET: ${SESSION_SECRET:-}
       DEV_MODE: ${DEV_MODE:-0}
     volumes:
       - app-data:/app/data   # база SQLite переживает пересборку контейнера

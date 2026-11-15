@@ -3,6 +3,7 @@
 // Подпись сделана токеном бота, поэтому подделать её без токена нельзя.
 // Алгоритм из документации: https://core.telegram.org/bots/webapps#validating-data-received-via-the-mini-app
 import crypto from 'node:crypto';
+import { verifySession, readCookie } from './session.js';
 
 const MAX_AGE_SEC = 24 * 60 * 60; // initData старше суток не принимаем
 
@@ -38,10 +39,12 @@ export function validateInitData(initData, botToken) {
   }
 }
 
-// Express-middleware: фронтенд шлёт заголовок "Authorization: tma <initData>".
-// В режиме разработки (DEV_MODE=1) без Telegram подставляем тестового пользователя,
-// чтобы можно было открыть приложение в обычном браузере.
-export function telegramAuth({ botToken, devMode }) {
+// Express-middleware: кто делает запрос.
+//  1) Внутри Telegram фронтенд шлёт "Authorization: tma <initData>" — проверяем подпись.
+//  2) Вне Telegram — cookie сессии после входа по паролю (см. session.js).
+//  3) DEV_MODE=1 (локальная разработка) — тестовый репетитор без всякой проверки.
+// В режиме пароля репетитор один, поэтому его id всегда 1.
+export function telegramAuth({ botToken, devMode, sessionSecret }) {
   return (req, res, next) => {
     const [type, data] = (req.get('authorization') || '').split(' ');
     const user = type === 'tma' && data && botToken ? validateInitData(data, botToken) : null;
@@ -50,10 +53,17 @@ export function telegramAuth({ botToken, devMode }) {
       req.tutorId = user.id;
       return next();
     }
+    if (sessionSecret && verifySession(readCookie(req), sessionSecret)) {
+      req.tutorId = 1;
+      return next();
+    }
     if (devMode) {
       req.tutorId = 1;
       return next();
     }
-    res.status(401).json({ error: 'Откройте приложение из Telegram' });
+    // login: true — подсказка фронтенду показать экран входа
+    res.status(401).json(sessionSecret
+      ? { error: 'Нужно войти', login: true }
+      : { error: 'Откройте приложение из Telegram' });
   };
 }
