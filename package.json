@@ -1,0 +1,16 @@
+{
+  "name": "tutor-miniapp",
+  "version": "1.0.0",
+  "description": "Telegram Mini App для репетитора: ученики и оценки",
+  "scripts": {
+    "start": "node server.js",
+    "dev": "DEV_MODE=1 node --watch server.js",
+    "test": "node --test"
+  },
+  "author": "",
+  "license": "ISC",
+  "type": "module",
+  "dependencies": {
+    "express": "^4.22.3"
+  }
+}
