@@ -39,12 +39,13 @@ export function validateInitData(initData, botToken) {
   }
 }
 
-// Express-middleware: кто делает запрос.
-//  1) Внутри Telegram фронтенд шлёт "Authorization: tma <initData>" — проверяем подпись.
-//  2) Вне Telegram — cookie сессии после входа по паролю (см. session.js).
-//  3) DEV_MODE=1 (локальная разработка) — тестовый репетитор без всякой проверки.
+// Express-middleware: кто делает запрос. Кладёт в req одно из двух:
+//   req.tutorId   — репетитор: initData Telegram, cookie репетитора или DEV_MODE;
+//   req.studentId — ученик: cookie ученика (вход по логину и паролю).
+// getStudentSession(id) → { session_version } | undefined — достаёт ученика из базы,
+// чтобы проверить, что он не удалён и пароль с момента входа не менялся.
 // В режиме пароля репетитор один, поэтому его id всегда 1.
-export function telegramAuth({ botToken, devMode, sessionSecret }) {
+export function telegramAuth({ botToken, devMode, sessionSecret, getStudentSession = () => undefined }) {
   return (req, res, next) => {
     const [type, data] = (req.get('authorization') || '').split(' ');
     const user = type === 'tma' && data && botToken ? validateInitData(data, botToken) : null;
@@ -53,10 +54,20 @@ export function telegramAuth({ botToken, devMode, sessionSecret }) {
       req.tutorId = user.id;
       return next();
     }
-    if (sessionSecret && verifySession(readCookie(req), sessionSecret)) {
+
+    const session = sessionSecret ? verifySession(readCookie(req), sessionSecret) : null;
+    if (session?.role === 't') {
       req.tutorId = 1;
       return next();
     }
+    if (session?.role === 's') {
+      const student = getStudentSession(session.id);
+      if (student && student.session_version === session.version) {
+        req.studentId = session.id;
+        return next();
+      }
+    }
+
     if (devMode) {
       req.tutorId = 1;
       return next();
@@ -66,4 +77,16 @@ export function telegramAuth({ botToken, devMode, sessionSecret }) {
       ? { error: 'Нужно войти', login: true }
       : { error: 'Откройте приложение из Telegram' });
   };
+}
+
+// Пускает дальше только репетитора: ученику его разделы API недоступны.
+export function requireTutor(req, res, next) {
+  if (req.tutorId) return next();
+  res.status(403).json({ error: 'Доступно только репетитору' });
+}
+
+// Пускает дальше только ученика.
+export function requireStudent(req, res, next) {
+  if (req.studentId) return next();
+  res.status(403).json({ error: 'Доступно только ученику' });
 }

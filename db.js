@@ -35,10 +35,26 @@ db.exec(`
   CREATE INDEX IF NOT EXISTS idx_grades_student ON grades(student_id);
 `);
 
+// Миграция: доступ ученика (логин и пароль) появился позже, чем таблица.
+// В уже существующей базе колонок нет, поэтому добавляем их через ALTER TABLE.
+//   login           — логин ученика (в нижнем регистре), у каждого свой: UNIQUE-индекс
+//   password_hash   — хеш пароля scrypt, как у репетитора (см. session.js)
+//   session_version — увеличивается при смене пароля, и все старые входы ученика
+//                     перестают действовать (номер версии зашит в его cookie)
+const studentColumns = db.prepare('PRAGMA table_info(students)').all().map((c) => c.name);
+if (!studentColumns.includes('login')) {
+  db.exec(`
+    ALTER TABLE students ADD COLUMN login TEXT;
+    ALTER TABLE students ADD COLUMN password_hash TEXT;
+    ALTER TABLE students ADD COLUMN session_version INTEGER NOT NULL DEFAULT 0;
+  `);
+}
+db.exec('CREATE UNIQUE INDEX IF NOT EXISTS idx_students_login ON students(login)');
+
 // Подготовленные запросы: параметры (?) подставляются безопасно — защита от SQL-инъекций.
 const q = {
   listStudents: db.prepare(`
-    SELECT s.id, s.name,
+    SELECT s.id, s.name, s.login,
            COUNT(g.id)            AS grades_count,
            ROUND(AVG(g.value), 2) AS avg,
            (SELECT value FROM grades WHERE student_id = s.id ORDER BY id DESC LIMIT 1) AS last
@@ -48,7 +64,16 @@ const q = {
     GROUP BY s.id
     ORDER BY s.name COLLATE NOCASE
   `),
-  getStudent: db.prepare('SELECT id, name FROM students WHERE id = ? AND tutor_id = ?'),
+  getStudent: db.prepare('SELECT id, name, login FROM students WHERE id = ? AND tutor_id = ?'),
+  // Для входа ученика и проверки его сессии — без tutor_id: ученик сам не знает репетитора
+  findStudentByLogin: db.prepare(
+    'SELECT id, name, password_hash, session_version FROM students WHERE login = ?',
+  ),
+  getStudentSession: db.prepare('SELECT id, name, session_version FROM students WHERE id = ?'),
+  setStudentAccess: db.prepare(`
+    UPDATE students SET login = ?, password_hash = ?, session_version = session_version + 1
+    WHERE id = ? AND tutor_id = ?
+  `),
   addStudent: db.prepare('INSERT INTO students (tutor_id, name) VALUES (?, ?)'),
   deleteStudent: db.prepare('DELETE FROM students WHERE id = ? AND tutor_id = ?'),
   listGrades: db.prepare(
@@ -71,3 +96,17 @@ export const listGrades = (studentId) => q.listGrades.all(studentId);
 export const addGrade = (studentId, value, comment) =>
   Number(q.addGrade.run(studentId, value, comment).lastInsertRowid);
 export const deleteGrade = (id, tutorId) => q.deleteGrade.run(id, tutorId).changes > 0;
+
+export const findStudentByLogin = (login) => q.findStudentByLogin.get(login);
+export const getStudentSession = (id) => q.getStudentSession.get(id);
+
+// Выдать или сменить логин и пароль ученика. Возвращает:
+//   'ok' — сохранено; 'taken' — логин занят другим учеником; 'not_found' — нет такого ученика.
+export function setStudentAccess(id, tutorId, login, passwordHash) {
+  try {
+    return q.setStudentAccess.run(login, passwordHash, id, tutorId).changes > 0 ? 'ok' : 'not_found';
+  } catch (err) {
+    if (/UNIQUE/.test(err.message)) return 'taken';
+    throw err;
+  }
+}

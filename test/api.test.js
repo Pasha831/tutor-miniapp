@@ -36,7 +36,7 @@ describe('вход по паролю', () => {
     const res = await srv.request('POST', '/api/login', { body: { password: PASSWORD } });
     assert.equal(res.status, 204);
     const cookie = res.headers.get('set-cookie');
-    assert.match(cookie, /^session=\d+\.[\w-]+;/);
+    assert.match(cookie, /^session=t:1:0:\d+\.[\w-]+;/, 'роль t (репетитор), id 1');
     assert.match(cookie, /Max-Age=2592000/);
     assert.match(cookie, /HttpOnly/);
     assert.match(cookie, /SameSite=Lax/);
@@ -144,6 +144,132 @@ describe('ученики и оценки', () => {
     assert.equal((await api('GET', '/students/999999/grades')).status, 404);
     assert.equal((await api('POST', '/students/999999/grades', { value: 5 })).status, 404);
     assert.equal((await api('DELETE', '/students/999999')).status, 404);
+  });
+});
+
+describe('доступ ученика', () => {
+  let srv, tutorCookie;
+  const asTutor = (method, path, body) => srv.request(method, `/api${path}`, { body, cookie: tutorCookie });
+  const loginStudent = async (login, password) => {
+    const res = await srv.request('POST', '/api/login', { body: { login, password } });
+    return { res, cookie: sessionFrom(res) };
+  };
+
+  before(async () => {
+    srv = await startServer(PASSWORD_ENV);
+    tutorCookie = sessionFrom(await srv.request('POST', '/api/login', { body: { password: PASSWORD } }));
+  });
+  after(() => srv.stop());
+
+  test('репетитор добавляет ученика с логином и один раз получает пароль', async () => {
+    const res = await asTutor('POST', '/students', { name: 'Оля', login: '  Olya.K ' });
+    assert.equal(res.status, 201);
+    assert.equal(res.data.login, 'olya.k', 'логин в нижнем регистре и без пробелов');
+    assert.match(res.data.password, /^\w{10}$/);
+
+    const list = await asTutor('GET', '/students');
+    const olya = list.data.find((s) => s.id === res.data.id);
+    assert.equal(olya.login, 'olya.k');
+    assert.equal(olya.password, undefined, 'пароль больше нигде не показывается');
+    assert.equal(olya.password_hash, undefined, 'и хеш наружу не утекает');
+  });
+
+  test('ученик без логина добавляется как раньше', async () => {
+    const res = await asTutor('POST', '/students', { name: 'Без доступа' });
+    assert.equal(res.status, 201);
+    assert.equal(res.data.login, null);
+    assert.equal(res.data.password, undefined);
+  });
+
+  test('кривой или занятый логин → ошибка, ученик не создаётся', async () => {
+    await asTutor('POST', '/students', { name: 'Первый', login: 'same.login' });
+    const before = (await asTutor('GET', '/students')).data.length;
+    assert.equal((await asTutor('POST', '/students', { name: 'Второй', login: 'SAME.login' })).status, 409);
+    assert.equal((await asTutor('POST', '/students', { name: 'Третий', login: 'по-русски' })).status, 400);
+    assert.equal((await asTutor('POST', '/students', { name: 'Четвёртый', login: 'ab' })).status, 400);
+    assert.equal((await asTutor('GET', '/students')).data.length, before);
+  });
+
+  test('ученик входит и видит только свои оценки', async () => {
+    const { data: vova } = await asTutor('POST', '/students', { name: 'Вова', login: 'vova' });
+    const { data: other } = await asTutor('POST', '/students', { name: 'Чужой', login: 'other.kid' });
+    await asTutor('POST', `/students/${vova.id}/grades`, { value: 5, comment: 'умница' });
+    await asTutor('POST', `/students/${other.id}/grades`, { value: 2 });
+
+    const { res, cookie } = await loginStudent('VOVA', vova.password);
+    assert.equal(res.status, 204, 'логин без учёта регистра');
+    assert.match(res.headers.get('set-cookie'), new RegExp(`^session=s:${vova.id}:1:`));
+
+    assert.deepEqual((await srv.request('GET', '/api/me', { cookie })).data, { role: 'student', name: 'Вова' });
+    const my = await srv.request('GET', '/api/my/grades', { cookie });
+    assert.equal(my.status, 200);
+    assert.equal(my.data.student.name, 'Вова');
+    assert.deepEqual(my.data.grades.map((g) => [g.value, g.comment]), [[5, 'умница']]);
+  });
+
+  test('ученику закрыт весь раздел репетитора', async () => {
+    const { data: kid } = await asTutor('POST', '/students', { name: 'Хитрый', login: 'hacker' });
+    const { cookie } = await loginStudent('hacker', kid.password);
+    const as = (method, path, body) => srv.request(method, `/api${path}`, { body, cookie });
+
+    assert.equal((await as('GET', '/students')).status, 403);
+    assert.equal((await as('POST', '/students', { name: 'x' })).status, 403);
+    assert.equal((await as('GET', `/students/${kid.id}/grades`)).status, 403);
+    assert.equal((await as('POST', `/students/${kid.id}/grades`, { value: 5 })).status, 403, 'себе пятёрку не поставить');
+    assert.equal((await as('POST', `/students/${kid.id}/access`, {})).status, 403);
+    assert.equal((await as('DELETE', `/students/${kid.id}`)).status, 403);
+  });
+
+  test('репетитору закрыт раздел ученика', async () => {
+    assert.deepEqual((await asTutor('GET', '/me')).data, { role: 'tutor' });
+    assert.equal((await asTutor('GET', '/my/grades')).status, 403);
+  });
+
+  test('неверный пароль ученика, чужой пароль и несуществующий логин → 401', async () => {
+    const { data: a } = await asTutor('POST', '/students', { name: 'А', login: 'kid.a' });
+    await asTutor('POST', '/students', { name: 'Б', login: 'kid.b' });
+    for (const [login, password] of [['kid.a', 'wrong-pass'], ['kid.b', a.password], ['nobody', a.password]]) {
+      const { res } = await loginStudent(login, password);
+      assert.equal(res.status, 401, `${login}`);
+      assert.equal(res.data.error, 'Неверный логин или пароль');
+    }
+  });
+
+  test('ученик без выданного доступа войти не может', async () => {
+    const { res } = await loginStudent('', 'anything');
+    assert.equal(res.status, 401, 'пустой логин — это попытка входа репетитора');
+  });
+
+  test('новый пароль: старый пароль и старые входы ученика перестают работать', async () => {
+    const { data: kid } = await asTutor('POST', '/students', { name: 'Сброс', login: 'reset.me' });
+    const { cookie: oldCookie } = await loginStudent('reset.me', kid.password);
+
+    const reset = await asTutor('POST', `/students/${kid.id}/access`, {});
+    assert.equal(reset.status, 200);
+    assert.equal(reset.data.login, 'reset.me', 'логин остаётся прежним');
+    assert.notEqual(reset.data.password, kid.password);
+
+    assert.equal((await srv.request('GET', '/api/my/grades', { cookie: oldCookie })).status, 401);
+    assert.equal((await loginStudent('reset.me', kid.password)).res.status, 401);
+    assert.equal((await loginStudent('reset.me', reset.data.password)).res.status, 204);
+  });
+
+  test('доступ можно выдать позже, и логин нельзя взять чужой', async () => {
+    const { data: late } = await asTutor('POST', '/students', { name: 'Поздний' });
+    assert.equal((await asTutor('POST', `/students/${late.id}/access`, {})).status, 400, 'без логина нечего выдавать');
+    await asTutor('POST', '/students', { name: 'Занявший', login: 'busy' });
+    assert.equal((await asTutor('POST', `/students/${late.id}/access`, { login: 'busy' })).status, 409);
+
+    const ok = await asTutor('POST', `/students/${late.id}/access`, { login: 'late.kid' });
+    assert.equal(ok.status, 200);
+    assert.equal((await loginStudent('late.kid', ok.data.password)).res.status, 204);
+  });
+
+  test('удалённый ученик сразу теряет доступ', async () => {
+    const { data: kid } = await asTutor('POST', '/students', { name: 'Ушедший', login: 'gone' });
+    const { cookie } = await loginStudent('gone', kid.password);
+    await asTutor('DELETE', `/students/${kid.id}`);
+    assert.equal((await srv.request('GET', '/api/my/grades', { cookie })).status, 401);
   });
 });
 
