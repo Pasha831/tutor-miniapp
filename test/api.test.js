@@ -25,6 +25,22 @@ describe('вход по паролю', () => {
     assert.equal((await srv.request('GET', '/sw.js')).status, 200);
   });
 
+  test('PWA: манифест, иконки и service worker с обработчиком push доступны без входа', async () => {
+    const manifest = await srv.request('GET', '/manifest.webmanifest');
+    assert.equal(manifest.status, 200);
+    assert.match(manifest.headers.get('content-type'), /manifest\+json/);
+    assert.equal(manifest.data.display, 'standalone');
+    for (const icon of manifest.data.icons) {
+      const res = await srv.request('GET', icon.src);
+      assert.equal(res.status, 200, icon.src);
+      assert.equal(res.headers.get('content-type'), 'image/png');
+    }
+    assert.equal((await srv.request('GET', '/icons/apple-touch-icon.png')).status, 200);
+    const sw = await srv.request('GET', '/sw.js');
+    assert.match(sw.data, /addEventListener\('push'/);
+    assert.match(sw.data, /caches\.delete/, 'по-прежнему чистит кэши старого PWA Demo');
+  });
+
   test('неверный пароль → 401, cookie не выдаётся', async () => {
     const res = await srv.request('POST', '/api/login', { body: { password: 'не тот' } });
     assert.equal(res.status, 401);
