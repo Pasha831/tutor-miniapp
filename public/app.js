@@ -94,13 +94,39 @@ function plural(n, one, few, many) {
 
 // ---------- Экран входа ----------
 
+// Все экраны приложения. show('screen-me') показывает один и прячет остальные.
+const SCREENS = ['screen-login', 'screen-list', 'screen-student', 'screen-me'];
+function show(id) {
+  for (const s of SCREENS) $(s).hidden = s !== id;
+}
+
+let loginRole = 'tutor'; // кто входит: 'tutor' или 'student'
+
+// Переключатель «Репетитор / Ученик». Репетитору логин не нужен (поле скрыто
+// и равно «repetitor» для менеджера паролей), ученику — нужен.
+function setLoginRole(role) {
+  loginRole = role;
+  const student = role === 'student';
+  $('role-tutor').setAttribute('aria-selected', String(!student));
+  $('role-student').setAttribute('aria-selected', String(student));
+  const loginInput = $('login-name');
+  loginInput.hidden = !student;
+  loginInput.required = student;
+  loginInput.value = student ? '' : 'repetitor';
+  $('login-hint').textContent = student
+    ? 'Логин и пароль выдаёт репетитор'
+    : 'Введите пароль, чтобы открыть журнал';
+  $('login-error').hidden = true;
+  (student ? loginInput : $('login-password')).focus();
+}
+$('role-tutor').onclick = () => setLoginRole('tutor');
+$('role-student').onclick = () => setLoginRole('student');
+
 function showLogin() {
   currentStudentId = null;
-  $('screen-list').hidden = true;
-  $('screen-student').hidden = true;
-  $('screen-login').hidden = false;
+  show('screen-login');
   native?.BackButton.hide();
-  $('login-password').focus();
+  (loginRole === 'student' ? $('login-name') : $('login-password')).focus();
 }
 
 $('login-form').onsubmit = async (e) => {
@@ -113,10 +139,12 @@ $('login-form').onsubmit = async (e) => {
   button.textContent = 'Входим…';
   try {
     // /api/login — не через api(): там 401 значит «неверный пароль», а не «покажи вход»
+    const body = { password: input.value };
+    if (loginRole === 'student') body.login = $('login-name').value;
     const res = await fetch('/api/login', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ password: input.value }),
+      body: JSON.stringify(body),
     });
     if (!res.ok) {
       const data = await res.json().catch(() => ({}));
@@ -124,9 +152,7 @@ $('login-form').onsubmit = async (e) => {
     }
     input.value = '';
     input.blur();
-    $('screen-login').hidden = true;
-    $('logout').hidden = false;
-    showList();
+    start();
   } catch (err) {
     error.textContent = err.message;
     error.hidden = false;
@@ -138,11 +164,13 @@ $('login-form').onsubmit = async (e) => {
   }
 };
 
-$('logout').onclick = async () => {
+async function logout() {
   if (!(await confirmAction('Выйти из журнала?'))) return;
   await fetch('/api/logout', { method: 'POST' });
   showLogin();
-};
+}
+$('logout').onclick = logout;
+$('me-logout').onclick = logout;
 
 // ---------- Экран "Ученики" ----------
 
@@ -160,9 +188,12 @@ async function showList() {
           h('div', { className: 'name', textContent: s.name }),
           h('div', {
             className: 'sub',
-            textContent: s.grades_count
-              ? `${s.grades_count} ${plural(s.grades_count, 'оценка', 'оценки', 'оценок')} · последняя ${s.last}`
-              : 'нет оценок',
+            textContent: [
+              s.grades_count
+                ? `${s.grades_count} ${plural(s.grades_count, 'оценка', 'оценки', 'оценок')} · последняя ${s.last}`
+                : 'нет оценок',
+              s.login ? `🔑 ${s.login}` : null, // у ученика есть вход
+            ].filter(Boolean).join(' · '),
           }),
         ),
         s.grades_count ? badge(s.avg, s.avg.toFixed(1)) : null,
@@ -173,23 +204,28 @@ async function showList() {
     showError(err);
     if (err instanceof LoginRequired) return; // уже показан экран входа
   }
-  $('screen-login').hidden = true;
-  $('screen-student').hidden = true;
-  $('screen-list').hidden = false;
+  show('screen-list');
 }
 
 $('add-form').onsubmit = async (e) => {
   e.preventDefault();
   const input = $('add-name');
+  const loginInput = $('add-login');
   const name = input.value.trim();
   if (!name) return input.focus();
   try {
-    await api('POST', '/students', { name });
+    const student = await api('POST', '/students', { name, login: loginInput.value.trim() });
     input.value = '';
-    input.blur(); // прячем клавиатуру
+    loginInput.value = '';
+    document.activeElement.blur(); // прячем клавиатуру
     haptic();
     toast(`${name} добавлен(а)`);
-    showList();
+    if (student.password) {
+      // Выдали доступ — сразу открываем карточку и показываем пароль (он виден один раз)
+      await showStudent(student.id, { credentials: student });
+    } else {
+      showList();
+    }
   } catch (err) {
     showError(err);
   }
@@ -201,7 +237,8 @@ let currentStudentId = null;
 
 // push: false — когда перерисовываем того же ученика (поставили оценку)
 // или пришли сюда кнопкой «Вперёд» браузера: тогда новую запись в историю не добавляем.
-async function showStudent(id, { push = true } = {}) {
+// credentials — { login, password }: только что выданный доступ, показываем один раз.
+async function showStudent(id, { push = true, credentials = null } = {}) {
   try {
     const { student, grades } = await api('GET', `/students/${id}/grades`);
     $('student-name').textContent = student.name;
@@ -227,6 +264,12 @@ async function showStudent(id, { push = true } = {}) {
       ),
     ));
     $('no-grades').hidden = grades.length > 0;
+
+    // Доступ ученика: есть логин — показываем его, нет — форму выдачи
+    $('access-on').hidden = !student.login;
+    $('access-form').hidden = Boolean(student.login);
+    $('access-login').textContent = student.login || '';
+    showCredentials(credentials);
   } catch (err) {
     showError(err);
     if (!(err instanceof LoginRequired)) goBack();
@@ -238,10 +281,86 @@ async function showStudent(id, { push = true } = {}) {
   const opening = currentStudentId !== id;
   currentStudentId = id;
   if (push && opening) history.pushState({ student: id }, '', `#student-${id}`);
-  $('screen-list').hidden = true;
-  $('screen-student').hidden = false;
+  show('screen-student');
   native?.BackButton.show();
   if (opening) window.scrollTo(0, 0);
+}
+
+// Блок «Данные для входа». null — спрятать.
+function showCredentials(creds) {
+  $('credentials').hidden = !creds;
+  if (!creds) return;
+  $('cred-login').textContent = creds.login;
+  $('cred-password').textContent = creds.password;
+  $('cred-copy').textContent = 'Скопировать';
+}
+
+$('cred-copy').onclick = async () => {
+  const text = `Журнал репетитора: ${location.origin}\n`
+    + `Логин: ${$('cred-login').textContent}\nПароль: ${$('cred-password').textContent}`;
+  try {
+    await navigator.clipboard.writeText(text);
+    $('cred-copy').textContent = 'Скопировано ✓';
+    haptic();
+  } catch {
+    toast('Не удалось скопировать — перепишите вручную');
+  }
+};
+
+// Выдать доступ (логина ещё нет) или сбросить пароль (логин есть).
+async function grantAccess(login) {
+  try {
+    const creds = await api('POST', `/students/${currentStudentId}/access`, login ? { login } : {});
+    haptic();
+    await showStudent(currentStudentId, { push: false, credentials: creds });
+    $('credentials').scrollIntoView({ behavior: 'smooth', block: 'center' });
+  } catch (err) {
+    showError(err);
+  }
+}
+
+$('access-reset').onclick = async () => {
+  const ok = await confirmAction('Выдать новый пароль? Старый перестанет работать, ученика разлогинит.');
+  if (ok) grantAccess();
+};
+
+$('access-form').onsubmit = (e) => {
+  e.preventDefault();
+  const login = $('access-new-login').value.trim();
+  if (!login) return $('access-new-login').focus();
+  $('access-new-login').value = '';
+  grantAccess(login);
+};
+
+// ---------- Экран ученика: свои оценки ----------
+
+async function showMe() {
+  try {
+    const { student, grades } = await api('GET', '/my/grades');
+    $('me-hello').textContent = `${student.name}, здесь все ваши оценки`;
+
+    const avg = grades.length ? grades.reduce((s, g) => s + g.value, 0) / grades.length : 0;
+    $('me-avg').textContent = grades.length ? avg.toFixed(1) : '—';
+    $('me-avg').dataset.g = grades.length ? Math.round(avg) : '';
+    $('me-count').textContent = grades.length
+      ? `${grades.length} ${plural(grades.length, 'оценка', 'оценки', 'оценок')}`
+      : 'пока нет оценок';
+
+    $('me-grades').replaceChildren(...grades.map((g) =>
+      h('li', {},
+        badge(g.value),
+        h('div', { className: 'grow' },
+          g.comment ? h('div', { textContent: g.comment }) : null,
+          h('div', { className: 'sub', textContent: formatDate(g.created_at) }),
+        ),
+      ),
+    ));
+    $('me-empty').hidden = grades.length > 0;
+  } catch (err) {
+    showError(err);
+    if (err instanceof LoginRequired) return;
+  }
+  show('screen-me');
 }
 
 // ---------- Навигация «назад» ----------
@@ -255,6 +374,7 @@ function goBack() {
 }
 
 window.addEventListener('popstate', (e) => {
+  if (!$('screen-me').hidden || !$('screen-login').hidden) return; // у ученика и на входе истории нет
   if (e.state?.student) showStudent(e.state.student, { push: false });
   else showList();
 });
@@ -317,7 +437,19 @@ $('back').hidden = inTelegram;
 // Если сервер в DEV_MODE, выход ничего не изменит — это нормально для разработки.
 $('logout').hidden = inTelegram;
 
-// Старт. Если страницу перезагрузили на карточке ученика (#student-5) —
+// Старт: спрашиваем сервер «кто я?» и открываем нужный экран.
+// Репетитор → список учеников, ученик → свои оценки, не вошёл → экран входа (сделает api()).
+async function start() {
+  try {
+    const me = await api('GET', '/me');
+    if (me.role === 'student') showMe();
+    else showList();
+  } catch (err) {
+    showError(err);
+  }
+}
+
+// Если страницу перезагрузили на карточке ученика (#student-5) —
 // начинаем со списка, а адрес возвращаем к чистому.
 if (history.state?.student || location.hash) history.replaceState(null, '', location.pathname);
-showList();
+start();

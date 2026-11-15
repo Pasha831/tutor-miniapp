@@ -13,6 +13,10 @@
 
 * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
 
+/* Атрибут hidden должен прятать всегда. Без этого правила display: flex у .row
+   и других классов перебивает hidden, и спрятанный элемент остаётся на экране. */
+[hidden] { display: none !important; }
+
 body {
   margin: 0;
   padding: 16px 16px 32px;
@@ -113,3 +117,35 @@ button:disabled { opacity: .4; }
 /* margin-top 6px: кнопка на 22px от верха, чтобы не попадать под размытую
    полосу у верхнего края экрана iPhone (Safari размывает её при прокрутке) */
 .back-btn { background: none; color: var(--btn); padding: 4px 0; margin: 6px 0 4px; font-size: 17px; font-weight: 500; }
+
+/* ---------- Переключатель «Репетитор / Ученик» ---------- */
+.segmented { display: grid; grid-template-columns: 1fr 1fr; gap: 4px; padding: 4px; margin: 16px 0 8px;
+  background: var(--bg); border-radius: 12px; }
+.segmented button { background: none; color: var(--hint); padding: 8px; border-radius: 9px; font-weight: 600; }
+.segmented button[aria-selected="true"] { background: var(--btn); color: var(--btn-text); }
+
+/* ---------- Добавление ученика ---------- */
+.add-form { display: flex; flex-direction: column; gap: 8px; margin-bottom: 12px; }
+.add-form .row { margin: 0; }
+.add-form input { background: var(--bg2); }
+.secondary { background: var(--bg2); color: var(--btn); }
+
+/* ---------- Логин и пароль ученика ---------- */
+.credentials { margin: 0 0 12px; border: 2px solid var(--btn); }
+.credentials-title { font-weight: 600; margin-bottom: 8px; }
+.credentials dl { display: grid; grid-template-columns: auto 1fr; gap: 4px 12px; margin: 0 0 10px; }
+.credentials dt { color: var(--hint); }
+.credentials dd { margin: 0; font: 600 17px/1.4 ui-monospace, Menlo, monospace; word-break: break-all; }
+.credentials button { width: 100%; }
+.access .row { margin: 0; align-items: center; }
+.access input { background: var(--bg2); }
+
+/* ---------- Экран ученика ---------- */
+.me-summary { display: flex; align-items: center; gap: 16px; }
+.me-avg { width: 64px; height: 64px; border-radius: 50%; display: grid; place-items: center;
+  font-size: 24px; font-weight: 700; color: #fff; background: var(--hint); flex: none; }
+.me-avg[data-g="1"] { background: var(--g1); } .me-avg[data-g="2"] { background: var(--g2); }
+.me-avg[data-g="3"] { background: var(--g3); } .me-avg[data-g="4"] { background: var(--g4); }
+.me-avg[data-g="5"] { background: var(--g5); }
+.me-avg-label { font-weight: 600; font-size: 17px; }
+
