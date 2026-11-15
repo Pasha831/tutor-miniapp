@@ -106,6 +106,14 @@ test.describe('навигация назад', () => {
     await expect(page.locator('#screen-student')).toBeHidden();
   });
 
+  test('кнопка «‹ Ученики» не прижата к верхнему краю (там размытие iOS)', async ({ page }) => {
+    const name = uniq('Отступ');
+    await addStudent(page, name);
+    await page.locator('#students li', { hasText: name }).click();
+    const box = await page.getByRole('button', { name: '‹ Ученики' }).boundingBox();
+    expect(box.y).toBeGreaterThanOrEqual(20);
+  });
+
   test('«Назад» и «Вперёд» браузера (и свайп на iPhone) переключают экраны', async ({ page }) => {
     const name = uniq('Вася');
     await addStudent(page, name);
