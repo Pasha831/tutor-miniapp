@@ -146,11 +146,10 @@ $('logout').onclick = async () => {
 
 // ---------- Экран "Ученики" ----------
 
+// Экран показываем только ПОСЛЕ ответа сервера: если сначала показать список,
+// а сервер ответит «нужно войти», список мигнёт и сменится экраном входа.
 async function showList() {
   currentStudentId = null;
-  $('screen-login').hidden = true;
-  $('screen-student').hidden = true;
-  $('screen-list').hidden = false;
   native?.BackButton.hide();
 
   try {
@@ -172,7 +171,11 @@ async function showList() {
     $('empty').hidden = students.length > 0;
   } catch (err) {
     showError(err);
+    if (err instanceof LoginRequired) return; // уже показан экран входа
   }
+  $('screen-login').hidden = true;
+  $('screen-student').hidden = true;
+  $('screen-list').hidden = false;
 }
 
 $('add-form').onsubmit = async (e) => {
