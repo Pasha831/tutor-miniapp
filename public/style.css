@@ -110,7 +110,7 @@ h2 {
 /* ---------- Поля и кнопки ---------- */
 input, button { font: inherit; color: inherit; border: 0; border-radius: var(--radius-sm); }
 
-input {
+input, textarea {
   width: 100%;
   min-height: 48px;
   padding: 12px 14px;
@@ -119,8 +119,10 @@ input {
   outline: none;
   transition: box-shadow .15s;
 }
-input::placeholder { color: var(--hint); opacity: .85; }
-input:focus { box-shadow: 0 0 0 2px var(--btn); }
+input::placeholder, textarea::placeholder { color: var(--hint); opacity: .85; }
+input:focus, textarea:focus { box-shadow: 0 0 0 2px var(--btn); }
+textarea { font: inherit; border: 0; border-radius: var(--radius-sm); resize: vertical; min-height: 80px; line-height: 1.4; }
+input[type="date"] { min-height: 44px; }
 
 button {
   min-height: 48px;
@@ -338,4 +340,82 @@ button.tile { cursor: pointer; }
 .tile-more { margin-top: auto; padding-top: 8px; font-size: 13px; font-weight: 600; position: relative; z-index: 1; }
 
 #screen-my-grades h1 { margin-bottom: 16px; }
+
+/* ---------- Домашние задания ---------- */
+.section-head { display: flex; align-items: baseline; justify-content: space-between; margin: 28px 4px 8px; }
+.section-head h2 { margin: 0; }
+
+.task-form { display: flex; flex-direction: column; gap: 10px; margin-bottom: 12px; }
+.task-form .row { align-items: stretch; }
+.field-row { display: flex; align-items: center; gap: 12px; }
+.field-row span { color: var(--hint); flex: none; }
+.field-row input { flex: 1; }
+
+/* Кнопка выбора фото: <label> с <input type=file> внутри, выглядит как кнопка */
+.file-btn {
+  display: inline-flex; align-items: center; justify-content: center;
+  min-height: 48px; padding: 0 16px; border-radius: var(--radius-sm);
+  font-weight: 600; cursor: pointer; flex: none;
+}
+.file-btn:active { opacity: .75; }
+
+.task-text { margin: 0; white-space: pre-wrap; word-break: break-word; }
+.task-text:empty { display: none; }
+.eyebrow { color: var(--hint); font-size: 15px; margin: 0; }
+
+/* Статус задания: строка из «таблеток» */
+.status-line { display: flex; flex-wrap: wrap; gap: 6px; margin: 0 0 16px; }
+.status-line:empty { display: none; }
+.chip {
+  display: inline-flex; align-items: center; gap: 4px;
+  padding: 3px 10px; border-radius: 999px;
+  font-size: 13px; font-weight: 600; white-space: nowrap;
+  background: color-mix(in srgb, var(--hint) 14%, transparent); color: var(--hint);
+}
+.chip-accent { background: var(--accent-soft); color: var(--btn); }
+.chip-danger { background: color-mix(in srgb, var(--danger) 13%, transparent); color: var(--danger); }
+.chip-ok { background: color-mix(in srgb, var(--g5) var(--tint), transparent); color: var(--g5); }
+.dot { width: 8px; height: 8px; border-radius: 50%; background: var(--btn); flex: none; }
+.hw { margin-top: 2px; }
+
+/* Фото: сетка квадратных превью, ✕ — удалить своё */
+.photo-grid { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; margin-top: 12px; }
+.task-form .photo-grid { margin-top: 0; }
+.photo {
+  position: relative; aspect-ratio: 1; border-radius: 12px; overflow: hidden;
+  background: var(--bg2); cursor: zoom-in;
+}
+.photo img { width: 100%; height: 100%; object-fit: cover; display: block; }
+.photo-del {
+  position: absolute; top: 4px; right: 4px;
+  width: 28px; height: 28px; min-height: 0; padding: 0; border-radius: 50%;
+  background: rgba(0, 0, 0, .55); color: #fff; font-size: 14px; line-height: 28px;
+}
+.photo.uploading img { opacity: .4; }
+
+.review-card { display: flex; align-items: flex-start; gap: 12px; }
+
+/* Фото на весь экран */
+.lightbox {
+  position: fixed; inset: 0; z-index: 10;
+  display: grid; place-items: center; padding: 16px;
+  background: rgba(0, 0, 0, .9); cursor: zoom-out;
+  animation: fade-in .15s ease-out;
+}
+.lightbox img { max-width: 100%; max-height: 100%; border-radius: 8px; }
+@keyframes fade-in { from { opacity: 0; } }
+
+/* Карточка «Включить уведомления» на главной ученика */
+.push-card { display: flex; align-items: center; gap: 12px; margin-bottom: 16px; }
+.push-title { font-weight: 600; }
+.push-card button { min-height: 40px; padding: 8px 14px; flex: none; }
+
+/* Счётчик новых на плитке */
+.tile-badge {
+  position: absolute; top: 14px; right: 14px;
+  min-width: 24px; height: 24px; padding: 0 7px; border-radius: 12px;
+  display: grid; place-items: center;
+  background: var(--tile-text); color: var(--tile-bg);
+  font-size: 13px; font-weight: 700;
+}
 

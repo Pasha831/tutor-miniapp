@@ -86,6 +86,28 @@
       <p class="hint center small">Нажмите на оценку, чтобы поставить её</p>
     </div>
 
+    <div class="section-head">
+      <h2>Задания</h2>
+      <button id="task-new-toggle" class="link-btn" type="button">+ Новое</button>
+    </div>
+    <form id="task-form" class="card task-form" hidden>
+      <textarea id="task-text" rows="3" maxlength="2000"
+                placeholder="Что сделать: например, прочитать §12 и ответить на вопросы"></textarea>
+      <label class="field-row">
+        <span>Срок</span>
+        <input id="task-due" type="date" required>
+      </label>
+      <div id="task-photos" class="photo-grid" hidden></div>
+      <div class="row">
+        <label class="file-btn secondary">📷 Фото
+          <input id="task-photo-input" type="file" accept="image/*" multiple hidden>
+        </label>
+        <button id="task-submit" type="submit" class="grow">Задать</button>
+      </div>
+    </form>
+    <ul id="tasks" class="list"></ul>
+    <p id="no-tasks" class="hint center" hidden>Заданий пока нет</p>
+
     <h2>История</h2>
     <ul id="grades" class="list"></ul>
     <p id="no-grades" class="hint center" hidden>Оценок пока нет</p>
@@ -108,6 +130,51 @@
     <button id="delete-student" class="danger-link">Удалить ученика</button>
   </section>
 
+  <!-- Экран репетитора 3: задание — условие, решение ученика, проверка -->
+  <section id="screen-task" hidden>
+    <button id="task-back" class="back-btn">‹ Ученик</button>
+    <p id="task-student" class="eyebrow"></p>
+    <h1>Задание</h1>
+    <div id="task-status" class="status-line"></div>
+
+    <div class="card">
+      <p id="task-body" class="task-text"></p>
+      <div id="task-tutor-photos" class="photo-grid" hidden></div>
+    </div>
+
+    <div id="task-submission" hidden>
+      <h2>Решение ученика</h2>
+      <div class="card">
+        <p id="task-student-comment" class="task-text"></p>
+        <div id="task-student-photos" class="photo-grid" hidden></div>
+      </div>
+    </div>
+
+    <div id="task-review-form" hidden>
+      <h2>Проверка</h2>
+      <div class="card grade-card">
+        <textarea id="review-feedback" rows="2" maxlength="2000" placeholder="Отзыв для ученика (необязательно)"></textarea>
+        <div class="grades-row" id="review-buttons">
+          <button data-v="1">1</button><button data-v="2">2</button><button data-v="3">3</button><button data-v="4">4</button><button data-v="5">5</button>
+        </div>
+        <p class="hint center small">Нажмите на оценку — проверка уйдёт ученику</p>
+      </div>
+    </div>
+
+    <div id="task-review" hidden>
+      <h2>Проверка</h2>
+      <div class="card review-card">
+        <span id="task-review-grade" class="badge"></span>
+        <div class="grow">
+          <div id="task-review-feedback"></div>
+          <div id="task-review-date" class="sub"></div>
+        </div>
+      </div>
+    </div>
+
+    <button id="task-delete" class="danger-link">Удалить задание</button>
+  </section>
+
   <!-- Экран ученика 1: главная — приветствие, цитата и плитки-разделы -->
   <section id="screen-me" hidden>
     <div class="home-top">
@@ -119,6 +186,15 @@
       <figcaption id="me-quote-author"></figcaption>
     </figure>
 
+    <!-- Включить push-уведомления (или подсказка, как это сделать на iPhone) -->
+    <div id="push-card" class="card push-card" hidden>
+      <div class="grow">
+        <div class="push-title">🔔 Уведомления</div>
+        <div id="push-text" class="sub"></div>
+      </div>
+      <button id="push-enable" type="button" class="secondary">Включить</button>
+    </div>
+
     <!-- Плитки. Новые разделы — просто ещё одна .tile в этой сетке -->
     <div class="tiles">
       <button id="tile-grades" class="tile tile-mint" type="button">
@@ -127,11 +203,13 @@
         <span class="tile-more">Все оценки ›</span>
         <span class="tile-emoji" aria-hidden="true">🏆</span>
       </button>
-      <div id="tile-tasks" class="tile tile-peach">
+      <button id="tile-tasks" class="tile tile-peach" type="button">
         <span class="tile-title">Задания</span>
-        <span class="tile-info">Заданий пока нет.<br>Их пришлёт репетитор</span>
+        <span id="tile-tasks-badge" class="tile-badge" hidden></span>
+        <span id="tile-tasks-info" class="tile-info"></span>
+        <span class="tile-more">Все задания ›</span>
         <span class="tile-emoji" aria-hidden="true">📝</span>
-      </div>
+      </button>
     </div>
   </section>
 
@@ -152,6 +230,55 @@
     <ul id="me-grades" class="list"></ul>
     <p id="me-empty" class="hint center" hidden>Оценок пока нет</p>
   </section>
+
+  <!-- Экран ученика 3: все задания -->
+  <section id="screen-my-tasks" hidden>
+    <button id="my-tasks-back" class="back-btn">‹ Главная</button>
+    <h1>Задания</h1>
+    <div id="my-tasks-groups"></div>
+    <p id="my-tasks-empty" class="hint center" hidden>Заданий пока нет — можно отдыхать 🙂</p>
+  </section>
+
+  <!-- Экран ученика 4: задание — условие, сдача, оценка -->
+  <section id="screen-my-task" hidden>
+    <button id="my-task-back" class="back-btn">‹ Задания</button>
+    <h1>Задание</h1>
+    <div id="my-task-status" class="status-line"></div>
+
+    <div class="card">
+      <p id="my-task-body" class="task-text"></p>
+      <div id="my-task-tutor-photos" class="photo-grid" hidden></div>
+    </div>
+
+    <div id="my-task-review" hidden>
+      <h2>Оценка</h2>
+      <div class="card review-card">
+        <span id="my-task-grade" class="badge"></span>
+        <div class="grow">
+          <div id="my-task-feedback"></div>
+          <div id="my-task-review-date" class="sub"></div>
+        </div>
+      </div>
+    </div>
+
+    <form id="my-task-form">
+      <h2 id="my-task-work-title">Моё решение</h2>
+      <div class="card task-form">
+        <textarea id="my-task-comment" rows="3" maxlength="2000" placeholder="Комментарий для репетитора (необязательно)"></textarea>
+        <p id="my-task-comment-view" class="task-text" hidden></p>
+        <div id="my-task-photos" class="photo-grid" hidden></div>
+        <div id="my-task-actions" class="row">
+          <label class="file-btn secondary">📷 Фото
+            <input id="my-task-photo-input" type="file" accept="image/*" multiple hidden>
+          </label>
+          <button id="my-task-submit" type="submit" class="grow">Отметить выполненным</button>
+        </div>
+      </div>
+    </form>
+  </section>
+
+  <!-- Просмотр фото на весь экран: нажатие закрывает -->
+  <div id="lightbox" class="lightbox" hidden><img id="lightbox-img" alt="Фото задания"></div>
 
   <div id="toast" hidden></div>
   <script src="/app.js"></script>

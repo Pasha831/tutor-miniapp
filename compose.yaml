@@ -13,6 +13,8 @@ services:
       PASSWORD_HASH: ${PASSWORD_HASH:-}
       SESSION_SECRET: ${SESSION_SECRET:-}
       DEV_MODE: ${DEV_MODE:-0}
+      # Контакт владельца для push-сервисов Apple/Google (обязателен для Web Push)
+      VAPID_SUBJECT: https://${DOMAIN}
     volumes:
       - app-data:/app/data   # база SQLite переживает пересборку контейнера
 
