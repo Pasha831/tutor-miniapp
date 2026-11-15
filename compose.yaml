@@ -23,10 +23,8 @@ services:
     ports: ["80:80", "443:443", "443:443/udp"]
     environment:
       DOMAIN: ${DOMAIN:?укажи DOMAIN в .env}
-      AUTH_USER: ${AUTH_USER:-}
-      AUTH_HASH: ${AUTH_HASH:-}
     volumes:
-      - ./${CADDYFILE:-Caddyfile}:/etc/caddy/Caddyfile:ro
+      - ./Caddyfile:/etc/caddy/Caddyfile:ro
       - caddy-data:/data
       - caddy-config:/config
     depends_on: [app]
