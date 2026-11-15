@@ -88,7 +88,7 @@ test('полный цикл: задание с фото → сдача с фот
 
   // Оценка за ДЗ — в общей истории ученика с пометкой
   await page.getByRole('button', { name: '‹ Ученик' }).click();
-  await expect(page.locator('#grades li').first()).toContainText('📝 ДЗ: Прочитать рассказ');
+  await expect(page.locator('#grades li').first()).toContainText('📎 Задание: Прочитать рассказ');
   await expect(page.locator('#tasks li', { hasText: text })).toContainText('Проверено · 4');
 
   // --- Ученик видит проверку ---
@@ -108,7 +108,8 @@ test('полный цикл: задание с фото → сдача с фот
   await expect(kid.locator('#tile-tasks-badge')).toBeHidden(); // всё просмотрено
 
   await kid.locator('#tile-grades').click();
-  await expect(kid.locator('#me-grades li').first()).toContainText('📝 ДЗ');
+  await expect(kid.locator('#me-grades li').first()).toContainText('📎 Задание');
+  await expect(kid.locator('#me-grades li').first()).toContainText('📝 Домашнее задание');
   await ctx.close();
 });
 

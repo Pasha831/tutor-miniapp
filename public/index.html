@@ -47,7 +47,10 @@
   <section id="screen-list" hidden>
     <div class="title-row">
       <h1>Ученики</h1>
-      <button id="logout" class="link-btn" hidden>Выйти</button>
+      <div class="title-actions">
+        <button id="open-categories" class="link-btn" type="button">Типы оценок</button>
+        <button id="logout" class="link-btn" hidden>Выйти</button>
+      </div>
     </div>
     <form id="add-form" class="card add-form">
       <input id="add-name" placeholder="Имя нового ученика" maxlength="100" autocomplete="off" enterkeyhint="next">
@@ -66,6 +69,7 @@
     <button id="back" class="back-btn">‹ Ученики</button>
     <h1 id="student-name"></h1>
     <p id="student-stats" class="hint"></p>
+    <div id="student-cat-stats" class="cat-stats"></div>
 
     <!-- Логин и пароль ученика: пароль показывается один раз, сразу после выдачи -->
     <div id="credentials" class="card credentials" hidden>
@@ -79,11 +83,12 @@
     </div>
 
     <div class="card grade-card">
+      <div id="grade-categories" class="cat-chips" role="radiogroup" aria-label="Тип оценки"></div>
       <input id="grade-comment" placeholder="Комментарий (необязательно)" maxlength="300" autocomplete="off">
       <div class="grades-row" id="grade-buttons">
         <button data-v="1">1</button><button data-v="2">2</button><button data-v="3">3</button><button data-v="4">4</button><button data-v="5">5</button>
       </div>
-      <p class="hint center small">Нажмите на оценку, чтобы поставить её</p>
+      <p class="hint center small">Выберите тип и нажмите на оценку</p>
     </div>
 
     <div class="section-head">
@@ -175,6 +180,20 @@
     <button id="task-delete" class="danger-link">Удалить задание</button>
   </section>
 
+  <!-- Экран репетитора: типы оценок -->
+  <section id="screen-categories" hidden>
+    <button id="categories-back" class="back-btn">‹ Назад</button>
+    <h1>Типы оценок</h1>
+    <p class="hint">Тип выбирают, когда ставят оценку. Ученик видит оценки по каждому типу отдельно.</p>
+    <ul id="categories" class="list"></ul>
+    <h2>Новый тип</h2>
+    <form id="category-form" class="card row category-form">
+      <input id="category-emoji" class="emoji-input" maxlength="8" placeholder="🏷️" aria-label="Эмодзи" autocomplete="off">
+      <input id="category-name" maxlength="40" placeholder="Например, «Олимпиада»" aria-label="Название" autocomplete="off">
+      <button type="submit">Добавить</button>
+    </form>
+  </section>
+
   <!-- Экран ученика 1: главная — приветствие, цитата и плитки-разделы -->
   <section id="screen-me" hidden>
     <div class="home-top">
@@ -226,7 +245,13 @@
       </div>
     </div>
 
-    <h2>История</h2>
+    <h2>По типам</h2>
+    <div id="me-cat-cards" class="cat-cards"></div>
+
+    <div class="section-head">
+      <h2 id="me-history-title">История</h2>
+      <button id="me-filter-reset" class="link-btn" type="button" hidden>Все оценки</button>
+    </div>
     <ul id="me-grades" class="list"></ul>
     <p id="me-empty" class="hint center" hidden>Оценок пока нет</p>
   </section>

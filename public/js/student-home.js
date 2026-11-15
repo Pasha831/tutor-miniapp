@@ -1,6 +1,6 @@
 // Ученик: главная (приветствие, цитата, плитки) и экран «Мои оценки».
 
-import { $, h, api, badge, showError, formatDate, plural, LoginRequired, homeworkLabel } from './core.js';
+import { $, h, api, badge, showError, plural, LoginRequired, homeworkLabel, gradeMeta, statsByCategory } from './core.js';
 import { show } from './screens.js';
 import { dueText } from './dates.js';
 import { setupPushCard } from './push.js';
@@ -80,28 +80,55 @@ function renderTasksTile(tasks) {
   $('tile-tasks-info').replaceChildren(...lines);
 }
 
-// Все оценки ученика.
+// Все оценки ученика: общий средний, карточки по типам, история (с фильтром по типу).
+let myGrades = [];
+let gradeFilter = undefined; // undefined — все; null — «Без типа»; число — id типа
+
+function renderMyGrades() {
+  const stats = statsByCategory(myGrades);
+  $('me-cat-cards').replaceChildren(...stats.map((c) => h('button', {
+    type: 'button',
+    className: 'cat-card',
+    ariaPressed: String(gradeFilter === c.id),
+    onclick: () => { gradeFilter = gradeFilter === c.id ? undefined : c.id; renderMyGrades(); },
+  },
+  h('span', { className: 'cat-card-emoji', textContent: c.emoji, ariaHidden: 'true' }),
+  badge(c.avg, c.avg.toFixed(1)),
+  h('span', { className: 'cat-card-name', textContent: c.name }),
+  h('span', { className: 'cat-card-count', textContent: `${c.count} ${plural(c.count, 'оценка', 'оценки', 'оценок')}` }))));
+  $('me-cat-cards').hidden = stats.length === 0;
+  $('me-cat-cards').previousElementSibling.hidden = stats.length === 0; // заголовок «По типам»
+
+  const shown = gradeFilter === undefined ? myGrades : myGrades.filter((g) => (g.category_id ?? null) === gradeFilter);
+  const filterName = stats.find((c) => c.id === gradeFilter);
+  $('me-history-title').textContent = filterName ? `История · ${filterName.emoji} ${filterName.name}` : 'История';
+  $('me-filter-reset').hidden = gradeFilter === undefined;
+
+  $('me-grades').replaceChildren(...shown.map((g) =>
+    h('li', {},
+      badge(g.value),
+      h('div', { className: 'grow' },
+        g.comment ? h('div', { textContent: g.comment }) : null,
+        homeworkLabel(g),
+        gradeMeta(g),
+      ),
+    ),
+  ));
+  $('me-empty').hidden = myGrades.length > 0;
+}
+
 export async function showMyGrades({ push = true } = {}) {
   try {
     const { grades } = await api('GET', '/my/grades');
+    myGrades = grades;
+    if (push) gradeFilter = undefined; // новый заход — без фильтра
     const avg = grades.length ? average(grades) : 0;
     $('me-avg').textContent = grades.length ? avg.toFixed(1) : '—';
     $('me-avg').dataset.g = grades.length ? Math.round(avg) : '';
     $('me-count').textContent = grades.length
       ? `${grades.length} ${plural(grades.length, 'оценка', 'оценки', 'оценок')}`
       : 'пока нет оценок';
-
-    $('me-grades').replaceChildren(...grades.map((g) =>
-      h('li', {},
-        badge(g.value),
-        h('div', { className: 'grow' },
-          g.comment ? h('div', { textContent: g.comment }) : null,
-          homeworkLabel(g),
-          h('div', { className: 'sub', textContent: formatDate(g.created_at) }),
-        ),
-      ),
-    ));
-    $('me-empty').hidden = grades.length > 0;
+    renderMyGrades();
   } catch (err) {
     showError(err);
     return;
@@ -110,6 +137,8 @@ export async function showMyGrades({ push = true } = {}) {
   show('screen-my-grades');
   window.scrollTo(0, 0);
 }
+
+$('me-filter-reset').onclick = () => { gradeFilter = undefined; renderMyGrades(); };
 
 $('tile-grades').onclick = () => showMyGrades();
 $('my-grades-back').onclick = () => {

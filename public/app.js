@@ -7,6 +7,7 @@ import { skipNextTransition } from './js/screens.js';
 import { onLoggedIn } from './js/login.js';
 import { showList, showStudent, goBack } from './js/tutor-students.js';
 import { showTask } from './js/tutor-tasks.js';
+import { showCategories } from './js/categories.js';
 import { showMe, showMyGrades } from './js/student-home.js';
 import { showMyTasks, showMyTask } from './js/student-tasks.js';
 
@@ -28,8 +29,9 @@ window.addEventListener('popstate', (e) => {
     else showMe();
     return;
   }
-  // Репетитор: список → карточка ученика → задание
-  if (st.task) showTask(st.task, { push: false });
+  // Репетитор: список → карточка ученика → задание; «Типы оценок» — из списка или карточки
+  if (st.view === 'categories') showCategories({ push: false });
+  else if (st.task) showTask(st.task, { push: false });
   else if (st.student) showStudent(st.student, { push: false });
   else showList();
 });

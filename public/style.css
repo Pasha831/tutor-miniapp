@@ -438,3 +438,40 @@ button.tile { cursor: pointer; }
   .enter-forward, .enter-back, .enter-fade, .lightbox, #toast { animation: none; }
 }
 
+
+/* ---------- Типы оценок ---------- */
+.title-actions { display: flex; gap: 14px; align-items: baseline; }
+
+/* Выбор типа перед баллом: «таблетки», выбранная — акцентная */
+.cat-chips { display: flex; flex-wrap: wrap; gap: 6px; margin-bottom: 12px; }
+.cat-chip {
+  min-height: 34px; padding: 6px 12px; border-radius: 999px;
+  background: var(--bg2); color: var(--text);
+  font-size: 14px; font-weight: 500;
+}
+.cat-chip[aria-checked="true"] { background: var(--btn); color: var(--btn-text); font-weight: 600; }
+.cat-chip-add { background: none; color: var(--btn); padding-inline: 8px; }
+
+/* Средние по типам под именем ученика */
+.cat-stats { display: flex; flex-wrap: wrap; gap: 6px; margin: -8px 0 18px; }
+.cat-stats:empty { display: none; }
+
+/* Ученик: карточки по типам — 2 в ряд, нажатие фильтрует историю */
+.cat-cards { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+.cat-card {
+  display: grid; grid-template-columns: 1fr auto; row-gap: 2px; align-items: center;
+  text-align: left; padding: 12px 14px; border-radius: var(--radius);
+  background: var(--bg); color: var(--text); box-shadow: var(--shadow);
+  font-weight: 400;
+}
+.cat-card[aria-pressed="true"] { box-shadow: 0 0 0 2px var(--btn); }
+/* Сверху эмодзи и средний балл, ниже — название целиком и количество */
+.cat-card-emoji { font-size: 26px; line-height: 1; }
+.cat-card .badge { min-width: 38px; height: 38px; font-size: 15px; }
+.cat-card-name { grid-column: 1 / -1; margin-top: 8px; font-weight: 600; font-size: 15px; line-height: 1.25; }
+.cat-card-count { grid-column: 1 / -1; color: var(--hint); font-size: 12px; }
+
+/* Экран «Типы оценок» */
+.cat-emoji { min-height: 0; width: 40px; height: 40px; padding: 0; border-radius: 12px; background: var(--bg2); font-size: 20px; }
+.category-form { align-items: center; }
+.emoji-input { flex: none !important; width: 56px; text-align: center; font-size: 20px; padding-inline: 4px; }

@@ -101,7 +101,33 @@ export function plural(n, one, few, many) {
 
 export const snippet = (text, n = 60) => (text.length > n ? `${text.slice(0, n - 1)}…` : text);
 
-// Подпись к оценке за домашнее задание
+// Подпись к оценке за домашнее задание: за какое именно
 export const homeworkLabel = (g) => (g.assignment_id
-  ? h('div', { className: 'sub hw', textContent: `📝 ДЗ: ${snippet(g.assignment_text, 50)}` })
+  ? h('div', { className: 'sub hw', textContent: `📎 Задание: ${snippet(g.assignment_text, 50)}` })
   : null);
+
+// Тип оценки + дата: «🧪 Тест · 15 нояб., 23:16»
+export const gradeMeta = (g) => h('div', {
+  className: 'sub',
+  textContent: [g.category_name ? `${g.category_emoji} ${g.category_name}` : null, formatDate(g.created_at)]
+    .filter(Boolean).join(' · '),
+});
+
+// Средний балл и количество по каждому типу (оценки без типа — «Без типа», в конце).
+// Порядок — как у типов в списке репетитора (category_position приходит с оценкой).
+export function statsByCategory(grades) {
+  const groups = new Map();
+  for (const g of grades) {
+    const key = g.category_id ?? 'none';
+    if (!groups.has(key)) {
+      groups.set(key, {
+        id: g.category_id ?? null, name: g.category_name || 'Без типа', emoji: g.category_emoji || '🏷️',
+        position: g.category_position ?? Infinity, values: [],
+      });
+    }
+    groups.get(key).values.push(g.value);
+  }
+  return [...groups.values()]
+    .map((c) => ({ ...c, count: c.values.length, avg: c.values.reduce((s, v) => s + v, 0) / c.values.length }))
+    .sort((a, b) => a.position - b.position);
+}

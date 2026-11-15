@@ -1,11 +1,13 @@
 // Репетитор: список учеников, карточка ученика, оценки, доступ ученика.
 
 import {
-  $, h, api, badge, haptic, toast, showError, confirmAction, formatDate, plural, native, homeworkLabel, LoginRequired,
+  $, h, api, badge, haptic, toast, showError, confirmAction, plural, native, homeworkLabel, LoginRequired,
+  gradeMeta, statsByCategory,
 } from './core.js';
 import { state } from './state.js';
 import { show } from './screens.js';
 import { renderTutorTasks, resetTaskForm } from './tutor-tasks.js';
+import { loadCategories, renderCategoryChips, selectedCategoryId } from './categories.js';
 
 // ---------- Экран "Ученики" ----------
 
@@ -77,7 +79,12 @@ export async function showStudent(id, { push = true, credentials = null } = {}) 
     const [{ student, grades }, tasks] = await Promise.all([
       api('GET', `/students/${id}/grades`),
       api('GET', `/students/${id}/assignments`),
+      loadCategories(),
     ]);
+    renderCategoryChips();
+    // Средний балл по каждому типу — строкой «таблеток» под общим средним
+    $('student-cat-stats').replaceChildren(...statsByCategory(grades).map((c) =>
+      h('span', { className: 'chip', textContent: `${c.emoji} ${c.name} · ${c.avg.toFixed(1)}`, title: `${c.count} ${plural(c.count, 'оценка', 'оценки', 'оценок')}` })));
     $('student-name').textContent = student.name;
     renderTutorTasks(tasks);
 
@@ -92,7 +99,7 @@ export async function showStudent(id, { push = true, credentials = null } = {}) 
         h('div', { className: 'grow' },
           g.comment ? h('div', { textContent: g.comment }) : null,
           homeworkLabel(g),
-          h('div', { className: 'sub', textContent: formatDate(g.created_at) }),
+          gradeMeta(g),
         ),
         h('button', {
           className: 'icon-btn',
@@ -180,6 +187,7 @@ $('access-form').onsubmit = (e) => {
 // событие popstate, и уже в нём мы показываем нужный экран.
 export function goBack() {
   if (!$('screen-task').hidden) return $('task-back').onclick();
+  if (!$('screen-categories').hidden) return $('categories-back').onclick();
   if (history.state?.student) history.back();
   else showList();
 }
@@ -197,6 +205,7 @@ $('grade-buttons').onclick = async (e) => {
     await api('POST', `/students/${state.studentId}/grades`, {
       value,
       comment: $('grade-comment').value,
+      category_id: selectedCategoryId(),
     });
     $('grade-comment').value = '';
     haptic();

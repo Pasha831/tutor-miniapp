@@ -157,7 +157,7 @@ const q = {
   // assignment_id / assignment_text — если оценка поставлена за домашнее задание
   listGrades: db.prepare(`
     SELECT g.id, g.value, g.comment, g.created_at, a.id AS assignment_id, a.text AS assignment_text,
-           c.id AS category_id, c.name AS category_name, c.emoji AS category_emoji
+           c.id AS category_id, c.name AS category_name, c.emoji AS category_emoji, c.position AS category_position
     FROM grades g
     LEFT JOIN assignments a ON a.grade_id = g.id
     LEFT JOIN grade_categories c ON c.id = g.category_id

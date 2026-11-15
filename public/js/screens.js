@@ -6,7 +6,7 @@ import { $ } from './core.js';
 // Глубже — новый экран въезжает справа, мельче — слева (как в iOS).
 const SCREEN_DEPTH = {
   'screen-login': 0,
-  'screen-list': 1, 'screen-student': 2, 'screen-task': 3,          // репетитор
+  'screen-list': 1, 'screen-student': 2, 'screen-task': 3, 'screen-categories': 2, // репетитор
   'screen-me': 1, 'screen-my-grades': 2, 'screen-my-tasks': 2, 'screen-my-task': 3, // ученик
 };
 const SCREENS = Object.keys(SCREEN_DEPTH);
