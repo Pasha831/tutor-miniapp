@@ -84,6 +84,9 @@
    и других классов перебивает hidden, и спрятанный элемент остаётся на экране. */
 [hidden] { display: none !important; }
 
+/* Сдвиг экрана при переходе не должен давать горизонтальную прокрутку */
+html { overflow-x: clip; }
+
 body {
   margin: 0 auto;
   max-width: 560px;          /* на компьютере не растягиваемся на весь экран */
@@ -417,5 +420,21 @@ button.tile { cursor: pointer; }
   display: grid; place-items: center;
   background: var(--tile-text); color: var(--tile-bg);
   font-size: 13px; font-weight: 700;
+}
+
+/* ---------- Переходы между экранами ----------
+   Анимируем только появляющийся экран: лёгкий сдвиг + проявление.
+   Сдвиг 14px меньше бокового отступа страницы (16px) — горизонтальной прокрутки не будет.
+   Направление выбирает show() в app.js по «глубине» экрана. */
+.enter-forward { animation: enter-forward .22s cubic-bezier(.2, .8, .2, 1); }
+.enter-back    { animation: enter-back .22s cubic-bezier(.2, .8, .2, 1); }
+.enter-fade    { animation: enter-fade .2s ease-out; }
+@keyframes enter-forward { from { opacity: 0; transform: translateX(14px); } }
+@keyframes enter-back    { from { opacity: 0; transform: translateX(-14px); } }
+@keyframes enter-fade    { from { opacity: 0; } }
+
+/* «Уменьшение движения» в настройках — никаких анимаций */
+@media (prefers-reduced-motion: reduce) {
+  .enter-forward, .enter-back, .enter-fade, .lightbox, #toast { animation: none; }
 }
 
