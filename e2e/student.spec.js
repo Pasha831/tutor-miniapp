@@ -37,6 +37,8 @@ test('переключатель «Репетитор / Ученик» пока�
   await expect(page.getByPlaceholder('Логин', { exact: true })).toBeHidden();
   await page.getByRole('tab', { name: 'Ученик' }).click();
   await expect(page.getByPlaceholder('Логин', { exact: true })).toBeVisible();
+  await expect(page.getByRole('tab', { name: 'Ученик' })).toHaveAttribute('aria-selected', 'true');
+  await expect(page.getByRole('tab', { name: 'Репетитор' })).toHaveAttribute('aria-selected', 'false');
   await expect(page.getByText('Логин и пароль выдаёт репетитор')).toBeVisible();
   await page.getByRole('tab', { name: 'Репетитор' }).click();
   await expect(page.getByPlaceholder('Логин', { exact: true })).toBeHidden();
@@ -68,6 +70,12 @@ test('репетитор выдаёт доступ, ученик входит и
   await expect(kid.getByRole('heading', { name: 'Мои оценки' })).toBeVisible();
   await expect(kid.locator('#me-hello')).toContainText(name);
   await expect(kid.locator('#me-avg')).toHaveText('4.0');
+  // Кружок среднего балла окрашен по оценке, а не серым «нет оценок»
+  const [avgColor, hintColor] = await kid.evaluate(() => [
+    getComputedStyle(document.getElementById('me-avg')).color,
+    getComputedStyle(document.getElementById('me-count')).color,
+  ]);
+  expect(avgColor).not.toBe(hintColor);
   await expect(kid.locator('#me-grades li')).toHaveCount(1);
   await expect(kid.locator('#me-grades')).toContainText('Хорошая работа');
   // Ни оценок поставить, ни учеников увидеть ученик не может
