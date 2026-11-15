@@ -123,7 +123,9 @@ api.delete('/grades/:id', (req, res) => {
 
 app.use('/api', api);
 
-app.listen(PORT, () => {
+// PORT=0 — «любой свободный порт» (так сервер запускают тесты), поэтому
+// печатаем реальный порт из server.address(), а не переменную PORT.
+const server = app.listen(PORT, () => {
   const modes = [BOT_TOKEN && 'Telegram', SESSION_SECRET && 'пароль', DEV_MODE && 'DEV_MODE'].filter(Boolean);
-  console.log(`Tutor Mini App: http://localhost:${PORT} (${modes.join(' + ')})`);
+  console.log(`Tutor Mini App: http://localhost:${server.address().port} (${modes.join(' + ')})`);
 });

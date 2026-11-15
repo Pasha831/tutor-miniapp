@@ -1,0 +1,38 @@
+# CI: на каждый push и pull request прогоняем все тесты.
+# Заработает, когда проект окажется на GitHub (git remote add origin … && git push).
+name: CI
+
+on:
+  push:
+  pull_request:
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24       # та же версия, что в Dockerfile
+          cache: npm
+
+      - run: npm ci
+
+      # Юнит- и API-тесты (node:test): подпись Telegram, пароль, сессии, REST API
+      - run: npm test
+
+      # E2E в настоящем браузере (Playwright + Chromium)
+      - run: npx playwright install --with-deps chromium
+      - run: npm run test:e2e
+
+      # Если E2E упали — отчёт с трейсами можно скачать со страницы запуска
+      - uses: actions/upload-artifact@v4
+        if: failure()
+        with:
+          name: playwright-report
+          path: |
+            playwright-report/
+            test-results/
+          retention-days: 7

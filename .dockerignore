@@ -4,3 +4,8 @@ data
 .env
 *.md
 test
+e2e
+playwright.config.js
+test-results
+playwright-report
+.github

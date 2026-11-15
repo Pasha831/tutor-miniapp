@@ -2,3 +2,7 @@ node_modules/
 data/
 .env
 .DS_Store
+
+# Отчёты Playwright
+test-results/
+playwright-report/
