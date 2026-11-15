@@ -8,7 +8,8 @@
     "test": "node --test test/*.test.js",
     "deploy": "sh scripts/deploy.sh",
     "set-password": "sh scripts/set-password.sh",
-    "test:e2e": "playwright test"
+    "test:e2e": "playwright test",
+    "lint": "eslint ."
   },
   "author": "",
   "license": "ISC",
@@ -18,6 +19,8 @@
     "web-push": "^4.0.0"
   },
   "devDependencies": {
-    "@playwright/test": "^1.65.1"
+    "@playwright/test": "^1.65.1",
+    "eslint": "^9.39.5",
+    "globals": "^17.14.0"
   }
 }

@@ -12,7 +12,15 @@
 | `push.js` | Push-уведомления ученикам (VAPID, web-push); `PUSH_OUTBOX` — режим для тестов |
 | `quotes.js` | Пул мотивирующих цитат для главной ученика (добавлять новые — сюда) |
 | `db.js` | SQLite (`node:sqlite`, встроен в Node), файл `data/tutor.db` |
-| `public/` | Фронтенд без фреймворков + SDK `telegram-web-app.js` |
+| `public/` | Фронтенд без фреймворков (ES-модули) + SDK `telegram-web-app.js` |
+| `public/app.js` | Точка входа: навигация по истории браузера, старт, ссылки из уведомлений |
+| `public/js/core.js` | Общее: `$`, `h`, `api`, сообщения, форматирование (ничего не импортирует) |
+| `public/js/state.js` | Общее состояние: кто вошёл, какой ученик открыт |
+| `public/js/screens.js` | Показ экранов с плавными переходами |
+| `public/js/login.js` | Экран входа и выход |
+| `public/js/tutor-students.js`, `tutor-tasks.js` | Репетитор: ученики и карточка; задания и проверка |
+| `public/js/student-home.js`, `student-tasks.js`, `push.js` | Ученик: главная и оценки; задания; уведомления |
+| `public/js/dates.js`, `photos.js` | Сроки и статусы заданий; сжатие, загрузка и показ фото |
 | `test/`, `e2e/` | Тесты: юнит и API (`npm test`), браузерные E2E (`npm run test:e2e`) |
 
 API: `GET/POST /api/students`, `DELETE /api/students/:id`,
@@ -32,6 +40,7 @@ npm run dev     # http://localhost:3000, DEV_MODE: без Telegram, тестов
 npm test                          # юнит + API: test/*.test.js (node:test, без зависимостей)
 npx playwright install chromium   # один раз: скачать браузер для E2E
 npm run test:e2e                  # E2E в браузере: e2e/*.spec.js (Playwright)
+npm run lint                      # ESLint: необъявленные имена, забытые импорты
 ```
 
 | Где | Что проверяет |
