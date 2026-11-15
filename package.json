@@ -5,7 +5,8 @@
   "scripts": {
     "start": "node server.js",
     "dev": "DEV_MODE=1 node --watch server.js",
-    "test": "node --test"
+    "test": "node --test",
+    "deploy": "sh scripts/deploy.sh"
   },
   "author": "",
   "license": "ISC",
