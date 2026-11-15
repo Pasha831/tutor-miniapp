@@ -50,6 +50,21 @@ mkdir -p /opt/tutor-miniapp && nano /opt/tutor-miniapp/.env   # DOMAIN и BOT_TO
 npm run deploy -- root@IP_СЕРВЕРА
 ```
 
+### Без Telegram: обычный сайт с паролем
+
+Если бота нет, журнал можно открыть как обычный сайт. Тогда вход защищает Caddy логином
+и паролем (HTTP Basic Auth), а приложение работает в `DEV_MODE` (один общий репетитор id=1).
+В `/opt/tutor-miniapp/.env` на сервере вместо `BOT_TOKEN`:
+```
+DOMAIN=твой-домен
+DEV_MODE=1
+CADDYFILE=Caddyfile.password
+```
+Логин и пароль задаются с Mac (пароль не хранится нигде, на сервере только его хеш):
+```bash
+npm run set-password -- root@IP_СЕРВЕРА
+```
+
 **Если на том же сервере уже запущен pwa-demo**, у обоих проектов свой Caddy на портах 80/443,
 и вместе они не запустятся. Решение: один общий Caddy, который раздаёт оба домена.
 
