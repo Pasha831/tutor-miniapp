@@ -43,6 +43,9 @@ window.addEventListener('popstate', (e) => {
 // Ссылка из push-уведомления: /#task-12 — сразу открыть это задание
 const deepLinkTask = Number(location.hash.match(/^#task-(\d+)$/)?.[1]) || null;
 
+// В обычном сайте кнопка выхода доступна репетитору в списке учеников.
+$('logout').hidden = false;
+
 async function start() {
   try {
     const me = await api('GET', '/me');
