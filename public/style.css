@@ -13,6 +13,7 @@
   --fb-bg: #ffffff;          /* карточки */
   --fb-bg2: #f2f3f7;         /* поля ввода */
   --page-base: #f7faff;
+  --page-edge: #f9e4f5;
   --page-top: hsl(319 83% 91%);
   --page-bottom: hsl(108 65% 89%);
   --fb-text: #16181d;
@@ -48,6 +49,7 @@
     --fb-bg: #1c1d21;
     --fb-bg2: #111214;
     --page-base: #1b2739;
+    --page-edge: #412342;
     --page-top: hsl(310 46% 24%);
     --page-bottom: hsl(116 35% 25%);
     --fb-text: #eceef2;
@@ -92,7 +94,18 @@
 html {
   overflow-x: clip;
   overscroll-behavior-y: none;
+  background-color: var(--page-edge);
+}
+
+/* Градиент остаётся на месте при прокрутке. Его верхний край совпадает с theme-color. */
+html::before {
+  content: "";
+  position: fixed;
+  z-index: -1;
+  inset: 0;
+  pointer-events: none;
   background:
+    linear-gradient(var(--page-edge) env(safe-area-inset-top), transparent calc(env(safe-area-inset-top) + 56px)),
     radial-gradient(ellipse 440px 380px at calc(50% + min(45vw, 252px)) 0, var(--page-top), transparent 92%),
     radial-gradient(ellipse 450px 500px at calc(50% - min(50vw, 280px)) 100%, var(--page-bottom), transparent 92%),
     var(--page-base);
@@ -238,24 +251,64 @@ button:disabled { opacity: .4; }
 .grades-row [data-v="5"] { --g: var(--g5); }
 .grade-card .hint { margin: 10px 0 0; }
 
-/* ---------- Всплывающее сообщение ---------- */
+/* ---------- Обновление жестом ---------- */
 #pull-refresh {
   position: fixed;
   z-index: 5;
-  top: calc(8px + env(safe-area-inset-top));
+  top: calc(6px + env(safe-area-inset-top));
   left: 50%;
-  transform: translateX(-50%);
-  padding: 8px 14px;
+  display: grid;
+  place-items: center;
+  inline-size: 38px;
+  block-size: 38px;
   border: 1px solid var(--line);
-  border-radius: 999px;
+  border-radius: 50%;
   background: var(--bg);
-  color: var(--text);
+  color: var(--btn);
   box-shadow: var(--shadow);
-  font-size: 14px;
-  white-space: nowrap;
   pointer-events: none;
+  opacity: 0;
+  visibility: hidden;
+  transform: translate(-50%, -12px) scale(.88);
+  transition: transform .22s ease-out, opacity .18s ease-out, visibility .22s;
 }
 
+#pull-refresh[data-phase="pulling"],
+#pull-refresh[data-phase="ready"] {
+  opacity: var(--pull-opacity);
+  visibility: visible;
+  transform: translate(-50%, var(--pull-offset));
+  transition: none;
+}
+
+#pull-refresh[data-phase="refreshing"] {
+  opacity: 1;
+  visibility: visible;
+  transform: translate(-50%, 18px);
+}
+
+.pull-arrow { width: 21px; height: 21px; transform: rotate(var(--pull-turn, 0deg)); }
+.pull-spinner { display: none; width: 18px; height: 18px; border: 2px solid var(--accent-soft); border-top-color: currentColor; border-radius: 50%; }
+[data-phase="refreshing"] .pull-arrow { display: none; }
+[data-phase="refreshing"] .pull-spinner { display: block; animation: pull-spin .7s linear infinite; }
+@keyframes pull-spin { to { transform: rotate(360deg); } }
+
+#pull-refresh-status {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  #pull-refresh, [data-phase="refreshing"] .pull-spinner { transition: none; animation: none; }
+  #pull-refresh, #pull-refresh[data-phase] { transform: translate(-50%, 10px); }
+  .pull-arrow { transform: none; }
+}
+
+/* ---------- Всплывающее сообщение ---------- */
 #toast {
   position: fixed; left: 50%; bottom: calc(24px + env(safe-area-inset-bottom));
   transform: translateX(-50%);

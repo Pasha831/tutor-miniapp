@@ -25,17 +25,27 @@ test('жест обновляет главные экраны без перез�
   await draft.blur();
   await expect(page.locator('html')).toHaveCSS('overscroll-behavior-y', 'none');
 
+  const indicator = page.locator('#pull-refresh');
   await pull(page, '#screen-list', 40, null);
-  await expect(page.getByRole('status')).toHaveText('Потяните, чтобы обновить');
+  await expect(indicator).toHaveAttribute('data-phase', 'pulling');
+  await expect(indicator.locator('.pull-arrow')).toBeVisible();
+  await expect(page.getByRole('status')).toBeEmpty();
   await page.locator('#screen-list').dispatchEvent('touchcancel');
-  await expect(page.getByRole('status')).toBeHidden();
+  await expect(indicator).toBeHidden();
+  await page.route('**/api/students', async (route) => {
+    await expect(indicator).toHaveAttribute('data-phase', 'refreshing');
+    await expect(indicator.locator('.pull-spinner')).toBeVisible();
+    await expect(indicator.locator('.pull-arrow')).toBeHidden();
+    await route.continue();
+  }, { times: 1 });
   const [tutorRefresh] = await Promise.all([
     page.waitForResponse((response) => response.url().endsWith('/api/students')),
     pull(page, '#screen-list', 100),
   ]);
   expect(tutorRefresh.ok()).toBe(true);
   await expect(draft).toHaveValue('Черновик имени');
-  await expect(page.getByRole('status')).toBeHidden();
+  await expect(indicator).toBeHidden();
+  await expect(page.getByRole('status')).toBeEmpty();
 
   const name = uniq('Маша');
   const creds = await addStudentWithLogin(page, name, uniq('kid'));
@@ -51,7 +61,7 @@ test('жест обновляет главные экраны без перез�
 
     await pull(kid, '#screen-me', 100);
     await expect(kid.locator('#tile-tasks')).toContainText('1 активное');
-    await expect(kid.getByRole('status')).toBeHidden();
+    await expect(kid.locator('#pull-refresh')).toBeHidden();
   } finally {
     await studentContext.close();
   }

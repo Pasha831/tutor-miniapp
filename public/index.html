@@ -5,8 +5,8 @@
   <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
   <title>Журнал репетитора</title>
   <!-- Цвет панелей браузера под фон страницы (светлая и тёмная тема) -->
-  <meta name="theme-color" content="#f7faff" media="(prefers-color-scheme: light)">
-  <meta name="theme-color" content="#1b2739" media="(prefers-color-scheme: dark)">
+  <meta name="theme-color" content="#f9e4f5" media="(prefers-color-scheme: light)">
+  <meta name="theme-color" content="#412342" media="(prefers-color-scheme: dark)">
   <!-- Установка на экран «Домой» (PWA). На iPhone push работает только в установленном журнале -->
   <link rel="manifest" href="/manifest.webmanifest">
   <link rel="apple-touch-icon" href="/icons/apple-touch-icon.png">
@@ -303,7 +303,13 @@
   <!-- Просмотр фото на весь экран: нажатие закрывает -->
   <div id="lightbox" class="lightbox" hidden><img id="lightbox-img" alt="Фото задания"></div>
 
-  <div id="pull-refresh" role="status" hidden></div>
+  <div id="pull-refresh" aria-hidden="true">
+    <svg class="pull-arrow" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
+      <path d="M20 10a8 8 0 1 0-1.8 7.4M20 5v5h-5"/>
+    </svg>
+    <span class="pull-spinner"></span>
+  </div>
+  <div id="pull-refresh-status" role="status"></div>
   <div id="toast" hidden></div>
   <script type="module" src="/app.js"></script>
 </body>

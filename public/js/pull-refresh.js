@@ -2,20 +2,26 @@ import { $ } from './core.js';
 
 const INTENT_DISTANCE = 10;
 const REFRESH_DISTANCE = 76;
+const MIN_INDICATOR_TIME = 300;
 
 export function enablePullToRefresh(screens) {
   const indicator = $('pull-refresh');
+  const status = $('pull-refresh-status');
   let gesture;
   let refreshing = false;
 
-  function showIndicator(text) {
-    if (indicator.textContent !== text) indicator.textContent = text;
-    indicator.hidden = false;
+  function moveIndicator(distance) {
+    const progress = Math.min(1, Math.max(0, distance) / REFRESH_DISTANCE);
+    const offset = Math.min(46, Math.max(0, distance) * .55) - 8;
+    indicator.style.setProperty('--pull-offset', `${offset}px`);
+    indicator.style.setProperty('--pull-opacity', Math.min(1, progress * 2));
+    indicator.style.setProperty('--pull-turn', `${progress * 180}deg`);
+    indicator.dataset.phase = progress === 1 ? 'ready' : 'pulling';
   }
 
   function cancelGesture() {
     gesture = undefined;
-    if (!refreshing) indicator.hidden = true;
+    if (!refreshing) delete indicator.dataset.phase;
   }
 
   document.addEventListener('touchstart', (event) => {
@@ -40,21 +46,23 @@ export function enablePullToRefresh(screens) {
     }
     if (event.cancelable) event.preventDefault();
     gesture.distance = dy;
-    showIndicator(dy >= REFRESH_DISTANCE ? 'Отпустите, чтобы обновить' : 'Потяните, чтобы обновить');
+    moveIndicator(dy);
   }, { passive: false });
 
   document.addEventListener('touchend', async (event) => {
     if (!gesture || !Array.from(event.changedTouches).some((touch) => touch.identifier === gesture.id)) return;
     const { screen, refresh, distance } = gesture;
-    cancelGesture();
-    if (screen.hidden || distance < REFRESH_DISTANCE) return;
+    if (screen.hidden || distance < REFRESH_DISTANCE) return cancelGesture();
+    gesture = undefined;
     refreshing = true;
-    showIndicator('Обновляем…');
+    indicator.dataset.phase = 'refreshing';
+    status.textContent = 'Обновляем…';
     try {
-      await refresh();
+      await Promise.all([refresh(), new Promise((resolve) => setTimeout(resolve, MIN_INDICATOR_TIME))]);
     } finally {
       refreshing = false;
-      indicator.hidden = true;
+      delete indicator.dataset.phase;
+      status.textContent = '';
     }
   }, { passive: true });
 
