@@ -23,7 +23,7 @@ jobs:
       # ESLint: имена, которые использованы, но не объявлены и не импортированы, и т. п.
       - run: npm run lint
 
-      # Юнит- и API-тесты (node:test): подпись Telegram, пароль, сессии, REST API
+      # Юнит- и API-тесты (node:test): пароль, сессии и REST API
       - run: npm test
 
       # E2E в настоящем браузере (Playwright + Chromium)
