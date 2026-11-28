@@ -35,9 +35,10 @@ const average = (grades) => grades.reduce((s, g) => s + g.value, 0) / grades.len
 let quoteShown = false; // цитата меняется при входе, а не при каждом возврате на главную
 // После выхода следующий вход покажет новую цитату
 export function resetQuote() { quoteShown = false; }
-export async function showMe() {
+export async function showMe({ refresh = false } = {}) {
   try {
     const [{ student, grades }, tasks] = await Promise.all([api('GET', '/my/grades'), api('GET', '/my/assignments')]);
+    if (refresh && $('screen-me').hidden) return;
     renderTasksTile(tasks);
     const firstName = student.name.split(/\s+/)[0];
     $('me-hello').textContent = `Привет, ${firstName} 👋`;
@@ -53,6 +54,7 @@ export async function showMe() {
     showError(err);
     if (err instanceof LoginRequired) return;
   }
+  if (refresh) return;
   if (!quoteShown) { quoteShown = true; loadQuote(); }
   setupPushCard();
   show('screen-me');

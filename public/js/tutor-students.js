@@ -13,11 +13,12 @@ import { loadCategories, renderCategoryChips, selectedCategoryId } from './categ
 
 // Экран показываем только ПОСЛЕ ответа сервера: если сначала показать список,
 // а сервер ответит «нужно войти», список мигнёт и сменится экраном входа.
-export async function showList() {
-  state.studentId = null;
+export async function showList({ refresh = false } = {}) {
+  if (!refresh) state.studentId = null;
 
   try {
     const students = await api('GET', '/students');
+    if (refresh && $('screen-list').hidden) return;
     $('students').replaceChildren(...students.map((s) =>
       h('li', { className: 'clickable', onclick: () => showStudent(s.id) },
         h('div', { className: 'grow' },
@@ -41,7 +42,7 @@ export async function showList() {
     showError(err);
     if (err instanceof LoginRequired) return; // уже показан экран входа
   }
-  show('screen-list');
+  if (!refresh) show('screen-list');
 }
 
 $('add-form').onsubmit = async (e) => {

@@ -10,6 +10,12 @@ import { showTask } from './js/tutor-tasks.js';
 import { showCategories } from './js/categories.js';
 import { showMe, showMyGrades } from './js/student-home.js';
 import { showMyTasks, showMyTask } from './js/student-tasks.js';
+import { enablePullToRefresh } from './js/pull-refresh.js';
+
+enablePullToRefresh([
+  [$('screen-list'), () => showList({ refresh: true })],
+  [$('screen-me'), () => showMe({ refresh: true })],
+]);
 
 // ---------- Навигация «назад» ----------
 // Открывая экран, кладём запись в историю браузера (pushState). Поэтому «назад»

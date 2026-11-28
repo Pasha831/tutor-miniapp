@@ -1,6 +1,6 @@
 /* ============================================================
    Журнал репетитора — стили
-   Принцип: спокойный нейтральный фон, белые карточки, один акцентный
+   Принцип: мягкий фон, белые карточки, один акцентный
    цвет, оценки — мягкой подложкой с цветной цифрой (так 3 на жёлтом
    читается не хуже, чем 5 на зелёном).
    ============================================================ */
@@ -11,7 +11,10 @@
   color-scheme: light dark;
 
   --fb-bg: #ffffff;          /* карточки */
-  --fb-bg2: #f2f3f7;         /* фон страницы, поля ввода */
+  --fb-bg2: #f2f3f7;         /* поля ввода */
+  --page-base: #f7faff;
+  --page-top: hsl(319 83% 91%);
+  --page-bottom: hsl(108 65% 89%);
   --fb-text: #16181d;
   --fb-hint: #7d828c;
   --fb-accent: #3b63e0;
@@ -44,6 +47,9 @@
   :root {
     --fb-bg: #1c1d21;
     --fb-bg2: #111214;
+    --page-base: #1b2739;
+    --page-top: hsl(310 46% 24%);
+    --page-bottom: hsl(116 35% 25%);
     --fb-text: #eceef2;
     --fb-hint: #8d929c;
     --fb-accent: #6d8cf5;
@@ -83,13 +89,22 @@
 [hidden] { display: none !important; }
 
 /* Сдвиг экрана при переходе не должен давать горизонтальную прокрутку */
-html { overflow-x: clip; }
+html {
+  overflow-x: clip;
+  overscroll-behavior-y: none;
+  background:
+    radial-gradient(ellipse 440px 380px at calc(50% + min(45vw, 252px)) 0, var(--page-top), transparent 92%),
+    radial-gradient(ellipse 450px 500px at calc(50% - min(50vw, 280px)) 100%, var(--page-bottom), transparent 92%),
+    var(--page-base);
+}
 
 body {
   margin: 0 auto;
   max-width: 560px;          /* на компьютере не растягиваемся на весь экран */
-  padding: 20px 16px calc(40px + env(safe-area-inset-bottom));
-  background: var(--bg2);
+  min-height: 100dvh;
+  overscroll-behavior-y: none;
+  padding: calc(20px + env(safe-area-inset-top)) max(16px, env(safe-area-inset-right))
+    calc(40px + env(safe-area-inset-bottom)) max(16px, env(safe-area-inset-left));
   color: var(--text);
   font: 16px/1.45 -apple-system, BlinkMacSystemFont, "SF Pro Text", "Segoe UI", Roboto, sans-serif;
   -webkit-font-smoothing: antialiased;
@@ -224,6 +239,23 @@ button:disabled { opacity: .4; }
 .grade-card .hint { margin: 10px 0 0; }
 
 /* ---------- Всплывающее сообщение ---------- */
+#pull-refresh {
+  position: fixed;
+  z-index: 5;
+  top: calc(8px + env(safe-area-inset-top));
+  left: 50%;
+  transform: translateX(-50%);
+  padding: 8px 14px;
+  border: 1px solid var(--line);
+  border-radius: 999px;
+  background: var(--bg);
+  color: var(--text);
+  box-shadow: var(--shadow);
+  font-size: 14px;
+  white-space: nowrap;
+  pointer-events: none;
+}
+
 #toast {
   position: fixed; left: 50%; bottom: calc(24px + env(safe-area-inset-bottom));
   transform: translateX(-50%);
