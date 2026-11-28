@@ -1,17 +1,5 @@
-// Ядро: Telegram, поиск элементов, запросы к API, сообщения, форматирование.
+// Ядро: поиск элементов, запросы к API, сообщения, форматирование.
 // Этот модуль ничего не импортирует — от него зависят все остальные.
-
-export const tg = window.Telegram?.WebApp;
-export const inTelegram = Boolean(tg?.initData);
-
-// Нативные функции (кнопка "Назад", вибрация) трогаем только внутри Telegram:
-// в обычном браузере SDK считает их неподдерживаемыми.
-export const native = inTelegram ? tg : null;
-
-if (native) {
-  native.ready();   // сообщаем Telegram, что приложение загрузилось (убирает лоадер)
-  native.expand();  // раскрываем на всю высоту
-}
 
 export const $ = (id) => document.getElementById(id);
 
@@ -25,11 +13,8 @@ export function onLoginRequired(fn) { loginRequiredHandler = fn; }
 // Ошибка «нужно войти»: экран входа уже показан, всплывашка с ошибкой не нужна.
 export class LoginRequired extends Error {}
 
-// Внутри Telegram каждый запрос подписываем initData — по ней сервер узнаёт репетитора.
-// В браузере заголовок не шлём: там вход по паролю, и браузер сам прикладывает cookie сессии.
 export async function api(method, url, body) {
   const headers = { 'Content-Type': 'application/json' };
-  if (inTelegram) headers.Authorization = `tma ${tg.initData}`;
   const res = await fetch('/api' + url, {
     method,
     headers,
@@ -59,9 +44,7 @@ export function badge(value, text = value) {
   return h('span', { className: 'badge', textContent: text, dataset: { g: Math.round(value) || '' } });
 }
 
-export function haptic(type = 'success') {
-  native?.HapticFeedback?.notificationOccurred(type);
-}
+export function haptic() {}
 
 let toastTimer;
 export function toast(text) {
@@ -78,12 +61,8 @@ export function showError(err) {
   toast(err.message);
 }
 
-// Подтверждение: в Telegram — нативный диалог, в браузере — обычный confirm.
 export function confirmAction(text) {
-  return new Promise((resolve) => {
-    if (native?.showConfirm) native.showConfirm(text, resolve);
-    else resolve(window.confirm(text));
-  });
+  return Promise.resolve(window.confirm(text));
 }
 
 export function formatDate(sqliteUtc) {

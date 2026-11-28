@@ -2,7 +2,7 @@
 // удаление, оценка с типом, тип у оценки за ДЗ, изоляция между репетиторами.
 import { describe, test, before, after } from 'node:test';
 import assert from 'node:assert/strict';
-import { startServer, sessionFrom, signInitData } from './helpers/server.js';
+import { startServer, sessionFrom } from './helpers/server.js';
 import { hashPassword } from '../session.js';
 
 const PASSWORD = 'pass';
@@ -100,26 +100,5 @@ describe('типы оценок', () => {
     const cookie = sessionFrom(await srv.request('POST', '/api/login', { body: { login: 'no.rights', password: kid.password } }));
     assert.equal((await srv.request('GET', '/api/categories', { cookie })).status, 403);
     assert.equal((await srv.request('POST', '/api/categories', { body: { name: 'x' }, cookie })).status, 403);
-  });
-});
-
-describe('типы оценок: у каждого репетитора свои', () => {
-  const BOT_TOKEN = '1:T';
-  let srv;
-  const as = (id) => ({ Authorization: `tma ${signInitData({ user: JSON.stringify({ id }), auth_date: String(Math.floor(Date.now() / 1000)) }, BOT_TOKEN)}` });
-  before(async () => { srv = await startServer({ BOT_TOKEN }); });
-  after(() => srv.stop());
-
-  test('тип одного репетитора не виден и не применим у другого', async () => {
-    const mine = await srv.request('POST', '/api/categories', { body: { name: 'Только у Анны' }, headers: as(42) });
-    assert.equal(mine.status, 201);
-    const other = (await srv.request('GET', '/api/categories', { headers: as(43) })).data;
-    assert.equal(other.length, 4, 'у второго — только стартовый набор');
-    assert.ok(!other.some((c) => c.id === mine.data.id));
-
-    const kid = await srv.request('POST', '/api/students', { body: { name: 'Ученик Бориса' }, headers: as(43) });
-    const res = await srv.request('POST', `/api/students/${kid.data.id}/grades`, { body: { value: 5, category_id: mine.data.id }, headers: as(43) });
-    assert.equal(res.status, 400);
-    assert.equal((await srv.request('DELETE', `/api/categories/${mine.data.id}`, { headers: as(43) })).status, 404);
   });
 });

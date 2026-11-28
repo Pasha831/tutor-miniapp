@@ -1,15 +1,12 @@
 # Запуск на сервере: docker compose up -d --build  (переменные — в .env, см. .env.example)
 #
-# Режимы входа (можно оба сразу):
-#  - Telegram Mini App: в .env есть BOT_TOKEN, вход через подпись Telegram.
-#  - Обычный сайт: экран входа с паролем. PASSWORD_HASH и SESSION_SECRET
-#    записывает в .env `npm run set-password -- root@IP`.
+# Вход: экран с паролем. PASSWORD_HASH и SESSION_SECRET записывает в .env
+# `npm run set-password -- root@IP`.
 services:
   app:
     build: .
     restart: unless-stopped
     environment:
-      BOT_TOKEN: ${BOT_TOKEN:-}
       PASSWORD_HASH: ${PASSWORD_HASH:-}
       SESSION_SECRET: ${SESSION_SECRET:-}
       DEV_MODE: ${DEV_MODE:-0}

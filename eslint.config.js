@@ -9,7 +9,7 @@ export default [
     files: ['public/**/*.js'],
     languageOptions: {
       sourceType: 'module',
-      globals: { ...globals.browser, Telegram: 'readonly' },
+      globals: globals.browser,
     },
     rules: {
       'no-undef': 'error',

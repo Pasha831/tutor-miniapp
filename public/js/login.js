@@ -1,6 +1,6 @@
 // Экран входа (репетитор / ученик) и выход.
 
-import { $, native, haptic, confirmAction, onLoginRequired } from './core.js';
+import { $, haptic, confirmAction, onLoginRequired } from './core.js';
 import { state } from './state.js';
 import { show } from './screens.js';
 import { unsubscribePush } from './push.js';
@@ -31,7 +31,6 @@ $('role-student').onclick = () => setLoginRole('student');
 export function showLogin() {
   state.studentId = null;
   show('screen-login');
-  native?.BackButton.hide();
   (loginRole === 'student' ? $('login-name') : $('login-password')).focus();
 }
 

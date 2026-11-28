@@ -3,7 +3,7 @@
 import { describe, test, before, after } from 'node:test';
 import assert from 'node:assert/strict';
 import { spawnSync } from 'node:child_process';
-import { startServer, signInitData, sessionFrom } from './helpers/server.js';
+import { startServer, sessionFrom } from './helpers/server.js';
 import { hashPassword } from '../session.js';
 
 const PASSWORD = 'правильный-пароль';
@@ -301,60 +301,15 @@ describe('доступ ученика', () => {
   });
 });
 
-describe('режим Telegram Mini App', () => {
-  const BOT_TOKEN = '123456:TEST-TOKEN';
-  let srv;
-  // Заголовок Authorization так же, как его шлёт фронтенд внутри Telegram
-  const as = (tutorId) => ({
-    Authorization: `tma ${signInitData({
-      user: JSON.stringify({ id: tutorId, first_name: 'Тест' }),
-      auth_date: String(Math.floor(Date.now() / 1000)),
-    }, BOT_TOKEN)}`,
-  });
-
-  before(async () => { srv = await startServer({ BOT_TOKEN }); });
-  after(() => srv.stop());
-
-  test('без initData → 401 без подсказки про экран входа', async () => {
-    const res = await srv.request('GET', '/api/students');
-    assert.equal(res.status, 401);
-    assert.equal(res.data.login, undefined);
-  });
-
-  test('вход по паролю в этом режиме выключен', async () => {
-    assert.equal((await srv.request('POST', '/api/login', { body: { password: 'x' } })).status, 404);
-  });
-
-  test('initData, подписанная чужим токеном, не пускает', async () => {
-    const fake = signInitData({ user: JSON.stringify({ id: 1 }), auth_date: String(Math.floor(Date.now() / 1000)) }, '999:OTHER');
-    assert.equal((await srv.request('GET', '/api/students', { headers: { Authorization: `tma ${fake}` } })).status, 401);
-  });
-
-  test('репетиторы не видят и не трогают чужих учеников', async () => {
-    const anna = await srv.request('POST', '/api/students', { body: { name: 'Ученик Анны' }, headers: as(42) });
-    assert.equal(anna.status, 201);
-    const id = anna.data.id;
-
-    const boris = await srv.request('GET', '/api/students', { headers: as(43) });
-    assert.deepEqual(boris.data, []);
-    assert.equal((await srv.request('GET', `/api/students/${id}/grades`, { headers: as(43) })).status, 404);
-    assert.equal((await srv.request('POST', `/api/students/${id}/grades`, { body: { value: 2 }, headers: as(43) })).status, 404);
-    assert.equal((await srv.request('DELETE', `/api/students/${id}`, { headers: as(43) })).status, 404);
-
-    const annaList = await srv.request('GET', '/api/students', { headers: as(42) });
-    assert.equal(annaList.data.length, 1, 'ученик Анны на месте');
-  });
-});
-
 describe('запуск сервера', () => {
-  test('без BOT_TOKEN, пароля и DEV_MODE сервер не стартует', () => {
+  test('без пароля и DEV_MODE сервер не стартует', () => {
     const res = spawnSync(process.execPath, ['server.js'], {
       env: { PATH: process.env.PATH, PORT: '0', DB_PATH: ':memory:' },
       encoding: 'utf8',
       timeout: 10_000,
     });
     assert.equal(res.status, 1);
-    assert.match(res.stderr, /Нужен BOT_TOKEN/);
+    assert.match(res.stderr, /Нужны PASSWORD_HASH/);
   });
 
   test('PASSWORD_HASH без SESSION_SECRET — ошибка конфигурации', () => {

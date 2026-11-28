@@ -1,6 +1,6 @@
 // Типы оценок (категории): выбор типа перед выставлением балла
 // и экран, где репетитор добавляет, переименовывает и удаляет типы.
-import { $, h, api, haptic, toast, showError, confirmAction, plural, native } from './core.js';
+import { $, h, api, haptic, toast, showError, confirmAction, plural } from './core.js';
 import { show } from './screens.js';
 
 let categories = []; // [{ id, name, emoji, kind, grades_count }] — кэш, обновляется loadCategories()
@@ -79,7 +79,6 @@ export async function showCategories({ push = true } = {}) {
   renderCategoryList();
   if (push) history.pushState({ ...history.state, view: 'categories' }, '', '#categories');
   show('screen-categories');
-  native?.BackButton.show();
   window.scrollTo(0, 0);
 }
 

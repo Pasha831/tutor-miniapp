@@ -1,7 +1,7 @@
 // Push-уведомления ученику.
 // На iPhone push работает только в журнале, добавленном на экран «Домой» (iOS 16.4+).
 
-import { $, api, haptic, toast, showError, inTelegram } from './core.js';
+import { $, api, haptic, toast, showError } from './core.js';
 
 // На iPhone push работает только в журнале, добавленном на экран «Домой» (iOS 16.4+).
 // Порядок: service worker → разрешение пользователя → подписка в push-сервисе →
@@ -31,7 +31,6 @@ export async function setupPushCard() {
     card.hidden = false;
   };
   card.hidden = true;
-  if (inTelegram) return;
   if (!pushSupported) {
     // iPhone в обычном Safari: push станет доступен после установки на экран «Домой»
     if (isIos && !isStandalone) say('Чтобы узнавать о новых заданиях, добавьте журнал на экран «Домой»: «Поделиться» → «На экран „Домой“»', false);

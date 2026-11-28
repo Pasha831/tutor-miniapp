@@ -11,7 +11,7 @@ fs.mkdirSync(path.dirname(DB_PATH), { recursive: true });
 
 const db = new DatabaseSync(DB_PATH);
 
-// tutor_id — id пользователя Telegram. Так у каждого репетитора свои ученики.
+// tutor_id — идентификатор репетитора. В текущем режиме он один и имеет id=1.
 // ON DELETE CASCADE: удалили ученика — удалились и его оценки.
 db.exec(`
   PRAGMA foreign_keys = ON;

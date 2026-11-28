@@ -1,6 +1,5 @@
 // Помощники для API-тестов: запуск настоящего server.js в отдельном процессе.
 import { spawn } from 'node:child_process';
-import crypto from 'node:crypto';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
@@ -9,7 +8,7 @@ import { fileURLToPath } from 'node:url';
 const ROOT = path.join(path.dirname(fileURLToPath(import.meta.url)), '..', '..');
 
 // Запускает сервер на свободном порту с пустой временной базой.
-// Возвращает { url, request, stop, dir } (dir — временная папка с базой и uploads/). env — режим: PASSWORD_HASH, BOT_TOKEN и т. д.
+// Возвращает { url, request, stop, dir } (dir — временная папка с базой и uploads/).
 export async function startServer(env = {}) {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'tutor-test-'));
   const child = spawn(process.execPath, ['server.js'], {
@@ -62,16 +61,6 @@ export async function startServer(env = {}) {
   }
 
   return { url, request, stop, dir };
-}
-
-// Подписывает initData так же, как это делает Telegram (для тестов режима Mini App).
-export function signInitData(fields, botToken) {
-  const params = new URLSearchParams(fields);
-  const dataCheckString = [...params.entries()].sort(([a], [b]) => a.localeCompare(b))
-    .map(([k, v]) => `${k}=${v}`).join('\n');
-  const secret = crypto.createHmac('sha256', 'WebAppData').update(botToken).digest();
-  params.set('hash', crypto.createHmac('sha256', secret).update(dataCheckString).digest('hex'));
-  return params.toString();
 }
 
 // Достаёт "session=..." из Set-Cookie ответа, чтобы слать в следующих запросах.

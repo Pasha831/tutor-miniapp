@@ -1,10 +1,10 @@
-// Сервер Mini App: раздаёт фронтенд из public/ и REST API для учеников и оценок.
+// Сервер журнала: раздаёт фронтенд из public/ и REST API для учеников и оценок.
 import express from 'express';
 import crypto from 'node:crypto';
 import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { telegramAuth, requireTutor, requireStudent } from './auth.js';
+import { sessionAuth, requireTutor, requireStudent } from './auth.js';
 import {
   verifyPassword, hashPassword, createSession, generatePassword, normalizeLogin,
   SESSION_TTL_SEC, COOKIE_NAME,
@@ -15,9 +15,8 @@ import { notifyStudent, vapidPublicKey } from './push.js';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const PORT = process.env.PORT || 3000;
-const BOT_TOKEN = process.env.BOT_TOKEN;
 const DEV_MODE = process.env.DEV_MODE === '1';
-// Вход по паролю (без Telegram): хеш пароля и ключ подписи сессий, их записывает
+// Хеш пароля и ключ подписи сессий записывает
 // `npm run set-password`. Работает только если заданы оба.
 const PASSWORD_HASH = process.env.PASSWORD_HASH;
 const SESSION_SECRET = PASSWORD_HASH ? process.env.SESSION_SECRET : undefined;
@@ -26,8 +25,8 @@ if (PASSWORD_HASH && !process.env.SESSION_SECRET) {
   console.error('Задан PASSWORD_HASH, но нет SESSION_SECRET (запусти npm run set-password)');
   process.exit(1);
 }
-if (!BOT_TOKEN && !SESSION_SECRET && !DEV_MODE) {
-  console.error('Нужен BOT_TOKEN (Telegram), PASSWORD_HASH + SESSION_SECRET (вход по паролю) или DEV_MODE=1');
+if (!SESSION_SECRET && !DEV_MODE) {
+  console.error('Нужны PASSWORD_HASH + SESSION_SECRET (вход по паролю) или DEV_MODE=1');
   process.exit(1);
 }
 
@@ -156,8 +155,7 @@ function assignmentDetails(a) {
 // ---------- API (только для вошедших) ----------
 
 const api = express.Router();
-api.use(telegramAuth({
-  botToken: BOT_TOKEN,
+api.use(sessionAuth({
   devMode: DEV_MODE,
   sessionSecret: SESSION_SECRET,
   getStudentSession: db.getStudentSession,
@@ -481,6 +479,6 @@ app.use((err, req, res, next) => {
 // PORT=0 — «любой свободный порт» (так сервер запускают тесты), поэтому
 // печатаем реальный порт из server.address(), а не переменную PORT.
 const server = app.listen(PORT, () => {
-  const modes = [BOT_TOKEN && 'Telegram', SESSION_SECRET && 'пароль', DEV_MODE && 'DEV_MODE'].filter(Boolean);
-  console.log(`Tutor Mini App: http://localhost:${server.address().port} (${modes.join(' + ')})`);
+  const modes = [SESSION_SECRET && 'пароль', DEV_MODE && 'DEV_MODE'].filter(Boolean);
+  console.log(`Журнал репетитора: http://localhost:${server.address().port} (${modes.join(' + ')})`);
 });

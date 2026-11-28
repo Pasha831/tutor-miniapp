@@ -6,9 +6,7 @@
    ============================================================ */
 
 /* ---------- Токены ----------
-   --fb-* — собственная палитра для обычного браузера (светлая и тёмная).
-   Внутри Telegram вместо неё берутся --tg-theme-*: приложение красится
-   в тему пользователя Telegram. */
+   --fb-* — палитра приложения для светлой и тёмной темы. */
 :root {
   color-scheme: light dark;
 
@@ -67,13 +65,13 @@
 }
 
 :root {
-  --bg: var(--tg-theme-bg-color, var(--fb-bg));
-  --bg2: var(--tg-theme-secondary-bg-color, var(--fb-bg2));
-  --text: var(--tg-theme-text-color, var(--fb-text));
-  --hint: var(--tg-theme-hint-color, var(--fb-hint));
-  --btn: var(--tg-theme-button-color, var(--fb-accent));
-  --btn-text: var(--tg-theme-button-text-color, var(--fb-accent-text));
-  --danger: var(--tg-theme-destructive-text-color, var(--fb-danger));
+  --bg: var(--fb-bg);
+  --bg2: var(--fb-bg2);
+  --text: var(--fb-text);
+  --hint: var(--fb-hint);
+  --btn: var(--fb-accent);
+  --btn-text: var(--fb-accent-text);
+  --danger: var(--fb-danger);
   --accent-soft: color-mix(in srgb, var(--btn) 12%, transparent);
 }
 

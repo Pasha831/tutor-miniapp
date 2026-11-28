@@ -1,6 +1,6 @@
 // Репетитор: задания ученика — создание с фото, экран задания, проверка с оценкой.
 
-import { $, h, api, badge, haptic, toast, showError, confirmAction, formatDate, snippet, native } from './core.js';
+import { $, h, api, badge, haptic, toast, showError, confirmAction, formatDate, snippet } from './core.js';
 import { state } from './state.js';
 import { show } from './screens.js';
 import { todayYmd, addDaysYmd, shortDay, statusChip } from './dates.js';
@@ -127,7 +127,6 @@ export async function showTask(id, { push = true } = {}) {
 
   if (push) history.pushState({ student: state.studentId, task: id }, '', `#task-${id}`);
   show('screen-task');
-  native?.BackButton.show();
   window.scrollTo(0, 0);
 }
 

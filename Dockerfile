@@ -1,4 +1,4 @@
-# Образ Mini App. HTTPS делает Caddy (см. compose.yaml).
+# Образ журнала. HTTPS делает Caddy (см. compose.yaml).
 FROM node:24-alpine
 WORKDIR /app
 COPY package.json package-lock.json ./

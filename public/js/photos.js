@@ -1,6 +1,6 @@
 // Фото к заданиям: сжатие в браузере, загрузка, показ сеткой и на весь экран.
 
-import { $, h, tg, inTelegram } from './core.js';
+import { $, h } from './core.js';
 
 // Фото сжимаем в браузере: снимок с iPhone весит 3–5 МБ, а для задания хватает
 // 1600 px по большей стороне (~300 КБ). Заодно HEIC превращается в JPEG.
@@ -29,19 +29,15 @@ export async function compressImage(file, max = 1600) {
 // Загрузка одного фото: тело запроса — сама картинка
 export async function uploadPhoto(path, blob) {
   const headers = { 'Content-Type': 'image/jpeg' };
-  if (inTelegram) headers.Authorization = `tma ${tg.initData}`;
   const res = await fetch(`/api${path}`, { method: 'POST', headers, body: blob });
   const data = await res.json().catch(() => ({}));
   if (!res.ok) throw new Error(data.error || `Ошибка ${res.status}`);
   return data;
 }
 
-// Картинка с сервера. В браузере хватает src (cookie уходит сама),
-// в Telegram нужен заголовок Authorization — тогда качаем через fetch.
+// Картинка с сервера: cookie сессии отправляется браузером автоматически.
 function setPhotoSrc(img, id) {
-  if (!inTelegram) { img.src = `/api/photos/${id}`; return; }
-  fetch(`/api/photos/${id}`, { headers: { Authorization: `tma ${tg.initData}` } })
-    .then((r) => r.blob()).then((b) => { img.src = URL.createObjectURL(b); });
+  img.src = `/api/photos/${id}`;
 }
 
 function openLightbox(src) {

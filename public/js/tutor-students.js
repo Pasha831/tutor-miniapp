@@ -1,7 +1,7 @@
 // Репетитор: список учеников, карточка ученика, оценки, доступ ученика.
 
 import {
-  $, h, api, badge, haptic, toast, showError, confirmAction, plural, native, homeworkLabel, LoginRequired,
+  $, h, api, badge, haptic, toast, showError, confirmAction, plural, homeworkLabel, LoginRequired,
   gradeMeta, statsByCategory,
 } from './core.js';
 import { state } from './state.js';
@@ -15,7 +15,6 @@ import { loadCategories, renderCategoryChips, selectedCategoryId } from './categ
 // а сервер ответит «нужно войти», список мигнёт и сменится экраном входа.
 export async function showList() {
   state.studentId = null;
-  native?.BackButton.hide();
 
   try {
     const students = await api('GET', '/students');
@@ -129,7 +128,6 @@ export async function showStudent(id, { push = true, credentials = null } = {}) 
   state.studentId = id;
   if (push && opening) history.pushState({ student: id }, '', `#student-${id}`);
   show('screen-student');
-  native?.BackButton.show();
   if (opening) window.scrollTo(0, 0);
 }
 
@@ -183,7 +181,7 @@ $('access-form').onsubmit = (e) => {
 // ---------- Назад к списку ----------
 // Открывая ученика, кладём запись в историю браузера (pushState). Поэтому «назад»
 // работает отовсюду одинаково: кнопка «‹ Ученики», кнопка браузера, свайп на iPhone
-// и системная кнопка Telegram. Все они вызывают history.back(), браузер присылает
+// и кнопка браузера. Все они вызывают history.back(), браузер присылает
 // событие popstate, и уже в нём мы показываем нужный экран.
 export function goBack() {
   if (!$('screen-task').hidden) return $('task-back').onclick();
