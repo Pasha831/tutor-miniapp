@@ -126,8 +126,32 @@ function selectDate(date, focus) {
 function showDialog(title, body) {
   dialog.innerHTML = `<div class="lesson-dialog-head"><h2 id="lesson-dialog-title">${title}</h2>
     <button class="calendar-arrow" type="button" data-action="close" aria-label="Закрыть">${symbol('close')}</button></div>${body}`;
-  if (!dialog.open) dialog.showModal();
+  if (!dialog.open) {
+    delete dialog.dataset.closing;
+    dialog.showModal();
+  }
   else dialog.querySelector('button').focus();
+}
+
+async function dismissDialog() {
+  if (!dialog.open || 'closing' in dialog.dataset) return;
+  const { transform, opacity } = getComputedStyle(dialog);
+  dialog.style.setProperty('--lesson-dialog-exit-from', transform);
+  dialog.style.setProperty('--lesson-dialog-exit-opacity', opacity);
+  dialog.style.setProperty('--lesson-backdrop-exit-opacity', getComputedStyle(dialog, '::backdrop').opacity);
+  dialog.dataset.closing = '';
+  const exit = dialog.getAnimations().find((animation) => animation.animationName === 'lesson-dialog-exit');
+  await exit?.finished.catch(() => {});
+  if ('closing' in dialog.dataset) {
+    if (dialog.open) dialog.close();
+    delete dialog.dataset.closing;
+  }
+}
+
+function isBackdrop(event) {
+  if (event.target !== dialog) return false;
+  const { left, right, top, bottom } = dialog.getBoundingClientRect();
+  return event.clientX < left || event.clientX > right || event.clientY < top || event.clientY > bottom;
 }
 
 function lessonDetails(lesson) {
@@ -268,7 +292,7 @@ const actions = {
   edit: (button) => editLesson(getLesson(button.dataset.key)),
   cancel: (button) => confirmCancellation(getLesson(button.dataset.key)),
   confirm: (button) => write(button, 'DELETE', `/schedule/${button.dataset.key}`, undefined, selected, 'Занятие отменено'),
-  close: () => dialog.close(),
+  close: dismissDialog,
   journal: () => { dialog.close(); $('nav-journal').click(); },
 };
 
@@ -295,7 +319,21 @@ dialog.addEventListener('submit', (event) => {
   write(event.submitter, 'POST', '/schedule', body, body.date, repeat.checked ? 'Еженедельное расписание сохранено' : 'Занятие добавлено');
 });
 
+let backdropPressed = false;
+dialog.addEventListener('pointerdown', (event) => {
+  backdropPressed = event.isPrimary && event.button === 0 && isBackdrop(event);
+});
+dialog.addEventListener('cancel', (event) => {
+  event.preventDefault();
+  dismissDialog();
+});
 dialog.addEventListener('click', (event) => {
+  if ('closing' in dialog.dataset) return;
+  if (backdropPressed && isBackdrop(event)) {
+    backdropPressed = false;
+    dismissDialog();
+    return;
+  }
   const button = event.target.closest('[data-action]');
   if (button) actions[button.dataset.action](button);
 });
@@ -323,7 +361,8 @@ screen.addEventListener('pointerdown', (event) => {
   }
   const previous = screen.querySelector('.lesson-swipe.is-open');
   if (previous && previous !== row) showTrash(previous, false);
-  const width = row.querySelector('.lesson-trash').offsetWidth;
+  const gap = Number.parseFloat(getComputedStyle(row).getPropertyValue('--trash-gap'));
+  const width = row.querySelector('.lesson-trash').offsetWidth + gap;
   const open = row.classList.contains('is-open');
   swipe = { ...pointer, row, width, open };
 });

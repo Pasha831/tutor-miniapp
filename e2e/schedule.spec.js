@@ -107,9 +107,20 @@ test('серия с разным временем, свайп, подтверж�
   expect(editBounds.width).toBeCloseTo(cancelBounds.width, 0);
   expect(editBounds.height).toBe(cancelBounds.height);
   expect(editBounds.height).toBe(40);
+  await dialog.evaluate((node) => Promise.all(node.getAnimations().map((animation) => animation.finished)));
+  const sheetBounds = await dialog.boundingBox();
+  await page.touchscreen.tap(sheetBounds.x + 6, sheetBounds.y + 38);
+  await expect(dialog).toBeVisible();
+  await page.touchscreen.tap(20, 20);
+  await expect(dialog).toHaveCSS('animation-name', 'lesson-dialog-exit');
+  await expect(dialog).toBeHidden();
+  await expect(card).toBeVisible();
+
   await page.emulateMedia({ reducedMotion: 'reduce' });
+  await card.click();
   await expect(dialog).toHaveCSS('animation-name', 'none');
-  await dialog.getByRole('button', { name: 'Закрыть' }).click();
+  await page.touchscreen.tap(20, 20);
+  await expect(dialog).toBeHidden();
   await page.emulateMedia({ reducedMotion: 'no-preference' });
 
   const bounds = await card.boundingBox();
@@ -134,6 +145,12 @@ test('серия с разным временем, свайп, подтверж�
   expect(revealed.height).toBe(bounds.height);
   expect(trashBounds.height).toBe(bounds.height);
   expect(trashBounds.y).toBe(revealed.y);
+  await expect(trash).toHaveCSS('border-top-left-radius', '12px');
+  await expect(trash).toHaveCSS('border-bottom-left-radius', '12px');
+  await expect.poll(async () => {
+    const cardBounds = await card.boundingBox();
+    return trashBounds.x - cardBounds.x - cardBounds.width;
+  }).toBeCloseTo(6, 0);
   await trash.click();
   await expect(dialog.getByRole('heading', { name: 'Отменить занятие?' })).toBeVisible();
   await dialog.getByRole('button', { name: 'Оставить' }).click();

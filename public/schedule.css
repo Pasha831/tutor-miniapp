@@ -93,7 +93,7 @@ body.has-tutor-nav #toast { bottom: calc(88px + env(safe-area-inset-bottom)); z-
   text-align: left; overflow-wrap: anywhere;
 }
 .lesson-repeat { padding: .2rem .38rem; border-radius: .4rem; background: var(--accent-soft); color: var(--text); font-size: .75rem; font-weight: 600; }
-.lesson-swipe { --trash-width: 68px; display: grid; min-width: 0; overflow: hidden; border-radius: var(--radius-sm); }
+.lesson-swipe { --trash-width: 68px; --trash-gap: 6px; display: grid; min-width: 0; overflow: hidden; border-radius: var(--radius-sm); }
 .lesson-swipe > button { grid-area: 1 / 1; }
 .lesson-swipe .lesson-card {
   position: relative; z-index: 1; touch-action: pan-y; user-select: none;
@@ -103,11 +103,11 @@ body.has-tutor-nav #toast { bottom: calc(88px + env(safe-area-inset-bottom)); z-
 }
 .lesson-swipe .lesson-card strong { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .lesson-swipe .lesson-card:focus-visible { outline-offset: -3px; }
-.lesson-swipe.is-open { --swipe-offset: calc(-1 * var(--trash-width)); }
+.lesson-swipe.is-open { --swipe-offset: calc(-1 * (var(--trash-width) + var(--trash-gap))); }
 .lesson-swipe.is-dragging .lesson-card { transition: none; }
 .lesson-trash {
   justify-self: end; align-self: stretch; width: var(--trash-width); min-height: 0;
-  display: grid; place-items: center; padding: 0; border-radius: 0;
+  display: grid; place-items: center; padding: 0; border-radius: var(--radius-sm);
   visibility: hidden; background: var(--schedule-danger-bg); color: var(--schedule-danger); font-size: 1.15rem;
 }
 .lesson-trash:active { transform: none; }
@@ -129,12 +129,19 @@ body.has-tutor-nav #toast { bottom: calc(88px + env(safe-area-inset-bottom)); z-
 @media (prefers-reduced-motion: no-preference) {
   .lesson-dialog[open] { animation: lesson-dialog-enter .28s cubic-bezier(.22, 1, .36, 1); }
   .lesson-dialog[open]::backdrop { animation: lesson-backdrop-enter .23s ease-out; }
+  .lesson-dialog[open][data-closing] { animation: lesson-dialog-exit .22s ease-in both; }
+  .lesson-dialog[open][data-closing]::backdrop { animation: lesson-backdrop-exit .22s ease-in both; }
 }
 @keyframes lesson-dialog-enter {
   from { transform: translateY(var(--lesson-dialog-shift)); opacity: .65; }
   to { transform: translateY(0); opacity: 1; }
 }
 @keyframes lesson-backdrop-enter { from { opacity: 0; } to { opacity: 1; } }
+@keyframes lesson-dialog-exit {
+  from { transform: var(--lesson-dialog-exit-from); opacity: var(--lesson-dialog-exit-opacity); }
+  to { transform: translateY(var(--lesson-dialog-shift)); opacity: 0; }
+}
+@keyframes lesson-backdrop-exit { from { opacity: var(--lesson-backdrop-exit-opacity); } to { opacity: 0; } }
 .lesson-dialog-head { margin-bottom: .7rem; }
 .lesson-dialog-head h2 { font-size: 1.15rem; }
 .lesson-detail p { margin: .25rem 0; }
