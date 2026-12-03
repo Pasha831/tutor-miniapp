@@ -75,6 +75,7 @@ async function logout() {
   if (state.role === 'student') await unsubscribePush();
   await fetch('/api/logout', { method: 'POST' });
   resetQuote();
+  history.replaceState(null, '', location.pathname);
   showLogin();
 }
 $('logout').onclick = logout;

@@ -26,6 +26,7 @@ const getLesson = (key) => weekLessons.find((lesson) => lessonKey(lesson) === ke
 const symbol = (name) => {
   const paths = {
     back: 'm14 18-6-6 6-6', next: 'm10 6 6 6-6 6', plus: 'M12 5v14M5 12h14', close: 'm6 6 12 12M18 6 6 18',
+    clock: 'M21 12a9 9 0 1 1-18 0 9 9 0 0 1 18 0ZM12 7v5l3 2',
     trash: 'M4 7h16M9 7V4h6v3m3 0-1 13H7L6 7m4 4v5m4-5v5', calendar: 'M3 9h18M8 3v4m8-4v4M5 5h14a2 2 0 0 1 2 2v12a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V7a2 2 0 0 1 2-2Z',
   };
   return `<svg class="schedule-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="${paths[name]}"/></svg>`;
@@ -67,7 +68,7 @@ function render(focus) {
   const start = monday(selected);
   const items = weekLessons.filter((item) => item.date === selected);
   const day = selected === now.date ? 'Сегодня' : selected === shiftDay(now.date, 1) ? 'Завтра' : weekdays[weekday(selected)];
-  screen.innerHTML = `<div class="schedule-title"><div><h1>Расписание</h1><p class="schedule-muted">Московское время</p></div>
+  screen.innerHTML = `<div class="schedule-title"><div><h1>Расписание</h1><p class="schedule-muted schedule-timezone">${symbol('clock')} Московское время</p></div>
     <button class="secondary" type="button" data-action="today">Сегодня</button></div>
     <section class="week-card card" aria-label="Неделя">
       <div class="week-header"><h2>${weekHeading(start, shiftDay(start, 6))}</h2><div class="week-controls">
@@ -138,7 +139,7 @@ function lessonDetails(lesson) {
     ${lesson.weekly ? '<p class="schedule-muted">Еженедельное занятие</p>' : ''}
     ${lesson.note ? `<p class="lesson-note">${escape(lesson.note)}</p>` : ''}
     ${canCancel(lesson) ? `<div class="lesson-detail-actions"><button type="button" class="secondary" data-action="edit" data-key="${key}">Изменить занятие</button>
-      <button type="button" class="danger-link" data-action="cancel" data-key="${key}">${symbol('trash')} Отменить занятие</button></div>` : ''}
+      <button type="button" class="danger-link" data-action="cancel" data-key="${key}">${symbol('trash')} Отменить</button></div>` : ''}
   </div>`);
 }
 
@@ -232,7 +233,7 @@ function confirmCancellation(lesson) {
     ${lesson.weekly ? '<p class="schedule-muted">Остальные занятия по расписанию сохранятся.</p>' : ''}
     <p class="schedule-error" role="alert" hidden></p>
     <div class="cancel-lesson-actions"><button class="secondary" type="button" data-action="close" autofocus>Оставить</button>
-      <button class="cancel-lesson-confirm" type="button" data-action="confirm" data-key="${lessonKey(lesson)}">Отменить занятие</button></div>`);
+      <button class="cancel-lesson-confirm" type="button" data-action="confirm" data-key="${lessonKey(lesson)}">Отменить</button></div>`);
   dialog.querySelector('[autofocus]').focus();
 }
 

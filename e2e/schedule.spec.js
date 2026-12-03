@@ -6,7 +6,14 @@ test('панель видна репетитору, переключает вк�
   const nav = page.getByRole('navigation', { name: 'Разделы репетитора' });
   await page.goto('/');
   await expect(nav).toBeHidden();
-  await loginTutor(page);
+  await loginTutor(page, { tab: 'schedule' });
+  await expect(nav.getByRole('button').first()).toHaveText('Расписание');
+  await expect(nav.getByRole('button', { name: 'Расписание' })).toHaveAttribute('aria-current', 'page');
+  await expect(page.locator('.schedule-timezone')).toHaveText('Московское время');
+  await expect(page.locator('.schedule-timezone svg')).toBeVisible();
+  await page.goto('/');
+  await expect(page.getByRole('heading', { name: 'Расписание' })).toBeVisible();
+  await nav.getByRole('button', { name: 'Журнал' }).click();
   const name = uniq('Маша ');
   const creds = await addStudentWithLogin(page, name, uniq('schedule'));
   await expect(nav).toHaveCSS('position', 'fixed');
@@ -67,7 +74,7 @@ test('серия с разным временем, свайп, подтверж�
   await expect(previous.locator('..')).not.toHaveClass(/lesson-swipe/);
   await previous.click();
   const dialog = page.getByRole('dialog');
-  await expect(dialog.getByRole('button', { name: 'Отменить занятие' })).toHaveCount(0);
+  await expect(dialog.getByRole('button', { name: 'Отменить', exact: true })).toHaveCount(0);
   await dialog.getByRole('button', { name: 'Закрыть' }).click();
 
   await page.getByRole('button', { name: 'Сегодня', exact: true }).click();
@@ -107,12 +114,17 @@ test('серия с разным временем, свайп, подтверж�
   }
   const trash = page.getByRole('button', { name: /Отменить занятие:.*16:05/ });
   await expect(trash).toBeVisible();
+  const revealed = await card.boundingBox();
+  const trashBounds = await trash.boundingBox();
+  expect(revealed.height).toBe(bounds.height);
+  expect(trashBounds.height).toBe(bounds.height);
+  expect(trashBounds.y).toBe(revealed.y);
   await trash.click();
   await expect(dialog.getByRole('heading', { name: 'Отменить занятие?' })).toBeVisible();
   await dialog.getByRole('button', { name: 'Оставить' }).click();
   await expect(card).toBeVisible();
   await trash.click();
-  await dialog.getByRole('button', { name: 'Отменить занятие' }).click();
+  await dialog.getByRole('button', { name: 'Отменить', exact: true }).click();
   await expect(card).toHaveCount(0);
   await expect(page.getByText('Занятие отменено', { exact: true })).toBeVisible();
   await page.locator(`.calendar-day[data-date="${shiftDay(base, 3)}"]`).click();

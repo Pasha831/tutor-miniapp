@@ -1,16 +1,9 @@
 // E2E: сценарии пользователя в браузере (режим «вход по паролю»).
 import { test, expect } from '@playwright/test';
-import { E2E_PASSWORD } from '../playwright.config.js';
+import { loginTutor as login } from './helpers.js';
 
 // Уникальное имя, чтобы тесты не мешали друг другу в общей базе
 const uniq = (name) => `${name} ${Date.now().toString(36)}`;
-
-async function login(page) {
-  await page.goto('/');
-  await page.getByPlaceholder('Пароль').fill(E2E_PASSWORD);
-  await page.getByRole('button', { name: 'Войти' }).click();
-  await expect(page.getByRole('heading', { name: 'Ученики' })).toBeVisible();
-}
 
 async function addStudent(page, name) {
   await page.getByPlaceholder('Имя нового ученика').fill(name);

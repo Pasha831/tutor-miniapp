@@ -4,11 +4,15 @@ import { E2E_PASSWORD } from '../playwright.config.js';
 
 export const uniq = (prefix) => `${prefix}${Date.now().toString(36)}${Math.floor(Math.random() * 1e4)}`;
 
-export async function loginTutor(page) {
+export async function loginTutor(page, { tab = 'journal' } = {}) {
   await page.goto('/');
   await page.getByPlaceholder('Пароль').fill(E2E_PASSWORD);
   await page.getByRole('button', { name: 'Войти' }).click();
-  await expect(page.getByRole('heading', { name: 'Ученики' })).toBeVisible();
+  await expect(page.getByRole('heading', { name: 'Расписание', exact: true })).toBeVisible();
+  if (tab === 'journal') {
+    await page.getByRole('button', { name: 'Журнал', exact: true }).click();
+    await expect(page.getByRole('heading', { name: 'Ученики' })).toBeVisible();
+  }
 }
 
 export async function loginStudent(page, login, password) {

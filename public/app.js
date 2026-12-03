@@ -15,7 +15,7 @@ import { showSchedule } from './js/tutor-schedule.js';
 
 $('nav-journal').onclick = () => {
   if (!$('screen-list').hidden) return;
-  history.pushState(null, '', location.pathname);
+  history.pushState({ view: 'journal' }, '', '#journal');
   show('screen-list');
   window.scrollTo(0, 0);
   showList();
@@ -61,7 +61,7 @@ window.addEventListener('popstate', (e) => {
 
 
 // Старт: спрашиваем сервер «кто я?» и открываем нужный экран.
-// Репетитор → список учеников, ученик → главная, не вошёл → экран входа (сделает api()).
+// Репетитор → расписание, ученик → главная, не вошёл → экран входа (сделает api()).
 // Ссылка из push-уведомления: /#task-12 — сразу открыть это задание
 const deepLinkTask = Number(location.hash.match(/^#task-(\d+)$/)?.[1]) || null;
 
@@ -73,13 +73,14 @@ async function start() {
     const me = await api('GET', '/me');
     state.role = me.role;
     if (state.role === 'student') {
-      if (location.hash === '#schedule') history.replaceState(null, '', location.pathname);
+      if (['#schedule', '#journal'].includes(location.hash)) history.replaceState(null, '', location.pathname);
       await showMe();
       if (deepLinkTask) showMyTask(deepLinkTask); // «назад» из задания вернёт на главную
-    } else if (location.hash === '#schedule') {
-      showSchedule();
-    } else {
+    } else if (location.hash === '#journal') {
       showList();
+    } else {
+      history.replaceState({ view: 'schedule' }, '', '#schedule');
+      showSchedule();
     }
   } catch (err) {
     showError(err);
@@ -99,9 +100,10 @@ window.addEventListener('hashchange', () => {
 // Service worker нужен для push (см. sw.js).
 if ('serviceWorker' in navigator) navigator.serviceWorker.register('/sw.js').catch(() => {});
 
-// Если страницу перезагрузили на внутреннем экране (#student-5) —
-// начинаем с главного, а адрес возвращаем к чистому.
+// При перезагрузке внутреннего экрана журнала открываем список учеников.
 if (location.hash === '#schedule') history.replaceState({ view: 'schedule' }, '', '#schedule');
+else if (location.hash === '#journal' || location.hash === '#categories' || /^#student-\d+$/.test(location.hash) ||
+  (deepLinkTask && history.state?.student)) history.replaceState({ view: 'journal' }, '', '#journal');
 else if (history.state || location.hash) history.replaceState(null, '', location.pathname);
 onLoggedIn(start);
 start();

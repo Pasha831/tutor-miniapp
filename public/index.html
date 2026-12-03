@@ -303,13 +303,13 @@
 
   <section id="screen-schedule" aria-label="Расписание репетитора" hidden></section>
   <nav id="tutor-nav" class="tutor-nav" aria-label="Разделы репетитора" hidden>
-    <button id="nav-journal" type="button" aria-controls="screen-list" aria-current="page">
-      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="4" y="3" width="16" height="18" rx="3"/><path d="M9 3v18m3-12h5m-5 4h5"/></svg>
-      <span>Журнал</span>
-    </button>
-    <button id="nav-schedule" type="button" aria-controls="screen-schedule">
+    <button id="nav-schedule" type="button" aria-controls="screen-schedule" aria-current="page">
       <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="5" width="18" height="16" rx="3"/><path d="M3 10h18M8 3v4m8-4v4m-8 7h2m4 0h2m-8 4h2"/></svg>
       <span>Расписание</span>
+    </button>
+    <button id="nav-journal" type="button" aria-controls="screen-list">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="4" y="3" width="16" height="18" rx="3"/><path d="M9 3v18m3-12h5m-5 4h5"/></svg>
+      <span>Журнал</span>
     </button>
   </nav>
   <dialog id="schedule-dialog" class="lesson-dialog" aria-labelledby="lesson-dialog-title"></dialog>
