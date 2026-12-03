@@ -97,6 +97,21 @@ test('серия с разным временем, свайп, подтверж�
   await expect(card).toContainText('Еженедельно');
   await expect(page.locator('.lesson-time')).toContainText('16:05');
 
+  await page.emulateMedia({ reducedMotion: 'no-preference' });
+  await card.click();
+  await expect(dialog).toHaveCSS('animation-name', 'lesson-dialog-enter');
+  const edit = dialog.getByRole('button', { name: 'Изменить', exact: true });
+  const cancel = dialog.getByRole('button', { name: 'Отменить', exact: true });
+  const editBounds = await edit.boundingBox();
+  const cancelBounds = await cancel.boundingBox();
+  expect(editBounds.width).toBeCloseTo(cancelBounds.width, 0);
+  expect(editBounds.height).toBe(cancelBounds.height);
+  expect(editBounds.height).toBe(40);
+  await page.emulateMedia({ reducedMotion: 'reduce' });
+  await expect(dialog).toHaveCSS('animation-name', 'none');
+  await dialog.getByRole('button', { name: 'Закрыть' }).click();
+  await page.emulateMedia({ reducedMotion: 'no-preference' });
+
   const bounds = await card.boundingBox();
   const x = Math.round(bounds.x + bounds.width * .7);
   const y = Math.round(bounds.y + bounds.height / 2);

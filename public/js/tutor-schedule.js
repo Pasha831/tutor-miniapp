@@ -138,8 +138,8 @@ function lessonDetails(lesson) {
     <p>${lesson.start}–${endTime(lesson)} · ${lesson.duration} мин</p>
     ${lesson.weekly ? '<p class="schedule-muted">Еженедельное занятие</p>' : ''}
     ${lesson.note ? `<p class="lesson-note">${escape(lesson.note)}</p>` : ''}
-    ${canCancel(lesson) ? `<div class="lesson-detail-actions"><button type="button" class="secondary" data-action="edit" data-key="${key}">Изменить занятие</button>
-      <button type="button" class="danger-link" data-action="cancel" data-key="${key}">${symbol('trash')} Отменить</button></div>` : ''}
+    ${canCancel(lesson) ? `<div class="lesson-detail-actions"><button type="button" class="secondary" data-action="edit" data-key="${key}">Изменить</button>
+      <button type="button" class="cancel-lesson-button" data-action="cancel" data-key="${key}">${symbol('trash')} Отменить</button></div>` : ''}
   </div>`);
 }
 
@@ -233,7 +233,7 @@ function confirmCancellation(lesson) {
     ${lesson.weekly ? '<p class="schedule-muted">Остальные занятия по расписанию сохранятся.</p>' : ''}
     <p class="schedule-error" role="alert" hidden></p>
     <div class="cancel-lesson-actions"><button class="secondary" type="button" data-action="close" autofocus>Оставить</button>
-      <button class="cancel-lesson-confirm" type="button" data-action="confirm" data-key="${lessonKey(lesson)}">Отменить</button></div>`);
+      <button class="cancel-lesson-button" type="button" data-action="confirm" data-key="${lessonKey(lesson)}">Отменить</button></div>`);
   dialog.querySelector('[autofocus]').focus();
 }
 
