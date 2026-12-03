@@ -1,0 +1,123 @@
+import { test, expect } from '@playwright/test';
+import { addStudentWithLogin, loginStudent, loginTutor, uniq } from './helpers.js';
+import { monday, moscowTime, shiftDay } from '../public/js/schedule-dates.js';
+
+test('панель видна репетитору, переключает вкладки и поддерживает историю', async ({ page, browser }) => {
+  const nav = page.getByRole('navigation', { name: 'Разделы репетитора' });
+  await page.goto('/');
+  await expect(nav).toBeHidden();
+  await loginTutor(page);
+  const name = uniq('Маша ');
+  const creds = await addStudentWithLogin(page, name, uniq('schedule'));
+  await expect(nav).toHaveCSS('position', 'fixed');
+  await expect(nav.getByRole('button', { name: 'Журнал' })).toHaveAttribute('aria-current', 'page');
+  await nav.getByRole('button', { name: 'Расписание' }).click();
+  await expect(page.getByRole('heading', { name: 'Расписание' })).toBeVisible();
+  await expect(nav.getByRole('button', { name: 'Расписание' })).toHaveAttribute('aria-current', 'page');
+  await expect(page.locator('.calendar-day[aria-current="date"]')).toHaveCount(1);
+  await page.goBack();
+  await expect(page.getByRole('heading', { name })).toBeVisible();
+  await page.goForward();
+  await expect(page.getByRole('heading', { name: 'Расписание' })).toBeVisible();
+  await page.reload();
+  await expect(page.getByRole('heading', { name: 'Расписание' })).toBeVisible();
+  await nav.getByRole('button', { name: 'Журнал' }).click();
+  await expect(page.getByRole('heading', { name: 'Ученики' })).toBeVisible();
+
+  let releaseGrades;
+  const pendingGrades = new Promise((resolve) => { releaseGrades = resolve; });
+  await page.route('**/api/students/*/grades', async (route) => {
+    await pendingGrades;
+    await route.continue();
+  }, { times: 1 });
+  const grades = page.waitForResponse(/\/api\/students\/\d+\/grades$/);
+  try {
+    await page.locator('#students li').filter({ hasText: name }).click();
+    await nav.getByRole('button', { name: 'Расписание' }).click();
+  } finally { releaseGrades(); }
+  await (await grades).finished();
+  await expect(page).toHaveURL(/#schedule$/);
+  await expect(page.getByRole('heading', { name: 'Расписание' })).toBeVisible();
+
+  const context = await browser.newContext();
+  try {
+    const kid = await context.newPage();
+    await loginStudent(kid, creds.login, creds.password);
+    await expect(kid.locator('#screen-me')).toBeVisible();
+    await kid.goto('/#schedule');
+    await expect(kid.locator('#screen-me')).toBeVisible();
+    await expect(kid.getByRole('navigation', { name: 'Разделы репетитора' })).toBeHidden();
+  } finally { await context.close(); }
+});
+
+test('серия с разным временем, свайп, подтверждение и защита прошедших занятий', async ({ page, browserName }) => {
+  await loginTutor(page);
+  const name = uniq('Лёва ');
+  const snapshot = await page.request.post('/api/students', { data: { name } });
+  const { id } = await snapshot.json();
+  const base = monday(shiftDay(moscowTime().date, 8));
+  const old = monday(shiftDay(moscowTime().date, -7));
+  const oldRes = await page.request.post('/api/schedule', { data: { student_id: id, date: old, start: '11:00', duration: 45 } });
+  expect(oldRes.ok()).toBe(true);
+  await page.getByRole('button', { name: 'Расписание', exact: true }).click();
+  await page.getByRole('button', { name: 'Предыдущая неделя' }).click();
+  await page.locator(`.calendar-day[data-date="${old}"]`).click();
+  const previous = page.locator('.lesson-card').filter({ hasText: name });
+  await expect(previous).toBeVisible();
+  await expect(previous.locator('..')).not.toHaveClass(/lesson-swipe/);
+  await previous.click();
+  const dialog = page.getByRole('dialog');
+  await expect(dialog.getByRole('button', { name: 'Отменить занятие' })).toHaveCount(0);
+  await dialog.getByRole('button', { name: 'Закрыть' }).click();
+
+  await page.getByRole('button', { name: 'Сегодня', exact: true }).click();
+  await page.getByRole('button', { name: 'Занятие', exact: true }).click();
+  await dialog.getByLabel('Ученик').selectOption(String(id));
+  await dialog.getByLabel('Первое занятие').fill(base);
+  const first = dialog.getByRole('group', { name: 'Начало' });
+  await first.getByLabel('Часы').selectOption('16');
+  await first.getByLabel('Минуты').selectOption('05');
+  await expect(first.getByLabel('Минуты').locator('option')).toHaveCount(12);
+  await dialog.getByRole('checkbox', { name: 'Каждую неделю' }).check();
+  await expect(dialog.getByRole('checkbox', { name: 'Понедельник' })).toBeDisabled();
+  await dialog.getByRole('checkbox', { name: 'Четверг' }).check();
+  const thursday = dialog.getByRole('group', { name: 'Время: Четверг' });
+  await thursday.getByLabel('Часы').selectOption('18');
+  await thursday.getByLabel('Минуты').selectOption('30');
+  await dialog.getByRole('button', { name: 'Сохранить расписание' }).click();
+  await expect(dialog).toBeHidden();
+  const card = page.locator('.lesson-card').filter({ hasText: name });
+  await expect(card).toContainText('Еженедельно');
+  await expect(page.locator('.lesson-time')).toContainText('16:05');
+
+  const bounds = await card.boundingBox();
+  const x = Math.round(bounds.x + bounds.width * .7);
+  const y = Math.round(bounds.y + bounds.height / 2);
+  if (browserName === 'chromium') {
+    const client = await page.context().newCDPSession(page);
+    await client.send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: [{ x, y }] });
+    for (const delta of [15, 40, 85]) await client.send('Input.dispatchTouchEvent', { type: 'touchMove', touchPoints: [{ x: x - delta, y }] });
+    await client.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] });
+    await client.detach();
+  } else {
+    await page.mouse.move(x, y);
+    await page.mouse.down();
+    await page.mouse.move(x - 85, y, { steps: 6 });
+    await page.mouse.up();
+  }
+  const trash = page.getByRole('button', { name: /Отменить занятие:.*16:05/ });
+  await expect(trash).toBeVisible();
+  await trash.click();
+  await expect(dialog.getByRole('heading', { name: 'Отменить занятие?' })).toBeVisible();
+  await dialog.getByRole('button', { name: 'Оставить' }).click();
+  await expect(card).toBeVisible();
+  await trash.click();
+  await dialog.getByRole('button', { name: 'Отменить занятие' }).click();
+  await expect(card).toHaveCount(0);
+  await expect(page.getByText('Занятие отменено', { exact: true })).toBeVisible();
+  await page.locator(`.calendar-day[data-date="${shiftDay(base, 3)}"]`).click();
+  await expect(page.locator('.lesson-time')).toContainText('18:30');
+  await page.getByRole('button', { name: 'Следующая неделя' }).click();
+  await page.locator(`.calendar-day[data-date="${shiftDay(base, 7)}"]`).click();
+  await expect(page.locator('.lesson-time')).toContainText('16:05');
+});

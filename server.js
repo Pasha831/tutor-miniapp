@@ -12,6 +12,7 @@ import {
 import * as db from './db.js';
 import { randomQuote } from './quotes.js';
 import { notifyStudent, vapidPublicKey } from './push.js';
+import { registerScheduleRoutes } from './schedule.js';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const PORT = process.env.PORT || 3000;
@@ -263,6 +264,7 @@ api.delete('/photos/:id', loadPhoto, (req, res) => {
 
 const tutor = express.Router();
 tutor.use(requireTutor);
+registerScheduleRoutes(tutor, db.schedule, validDate);
 
 // Проверка id из URL и того, что ученик принадлежит этому репетитору.
 function loadStudent(req, res, next) {

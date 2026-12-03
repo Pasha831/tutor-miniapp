@@ -1,0 +1,178 @@
+/* Нижняя навигация репетитора */
+body.has-tutor-nav { padding-bottom: calc(96px + env(safe-area-inset-bottom)); }
+body.has-tutor-nav #toast { bottom: calc(88px + env(safe-area-inset-bottom)); z-index: 8; }
+.tutor-nav {
+  position: fixed; z-index: 6;
+  bottom: calc(10px + env(safe-area-inset-bottom));
+  left: 50%; transform: translateX(-50%);
+  display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 5px;
+  width: min(282px, calc(100vw - 32px)); padding: 5px;
+  border: 1px solid color-mix(in srgb, var(--text) 13%, var(--bg));
+  border-radius: 24px;
+  background: var(--bg);
+  box-shadow: inset 0 1px 0 color-mix(in srgb, white 32%, transparent), 0 6px 24px #151b2926;
+}
+@supports ((backdrop-filter: blur(1px)) or (-webkit-backdrop-filter: blur(1px))) {
+  .tutor-nav {
+    background: color-mix(in srgb, var(--bg) 83%, transparent);
+    -webkit-backdrop-filter: blur(18px) saturate(145%);
+    backdrop-filter: blur(18px) saturate(145%);
+  }
+}
+@media (prefers-reduced-transparency: reduce) {
+  .tutor-nav { background: var(--bg); -webkit-backdrop-filter: none; backdrop-filter: none; }
+}
+.tutor-nav button {
+  display: grid; justify-items: center; align-content: center; gap: 3px;
+  min-height: 51px; padding: 4px; background: transparent; color: var(--text);
+  border-radius: 19px; font-size: 13px; font-weight: 650;
+}
+.tutor-nav button[aria-current="page"] { color: var(--btn); background: color-mix(in srgb, var(--btn) 13%, transparent); }
+.tutor-nav svg { width: 21px; height: 21px; }
+
+/* Недельное расписание */
+#screen-schedule, .lesson-dialog {
+  --schedule-muted: color-mix(in srgb, var(--text) 77%, var(--bg));
+  --schedule-danger: #ad2438;
+  --schedule-danger-bg: #f9e3e7;
+  --schedule-today: #b1223a;
+  --schedule-today-bg: #e4efe5;
+  --schedule-selected-text: #fff;
+}
+@media (prefers-color-scheme: dark) {
+  #screen-schedule, .lesson-dialog {
+    --schedule-danger: #ff9aab;
+    --schedule-danger-bg: #4a2630;
+    --schedule-today: #ff9aab;
+    --schedule-today-bg: #2a4738;
+    --schedule-selected-text: #141d36;
+  }
+}
+.schedule-title, .week-header, .agenda-head, .lesson-dialog-head { display: flex; justify-content: space-between; align-items: center; gap: .55rem; }
+.schedule-title { margin-bottom: 1rem; }
+.schedule-title h1 { margin-top: 0; }
+.schedule-muted { color: var(--schedule-muted); font-size: .875rem; }
+.schedule-title .schedule-muted, .agenda-head .schedule-muted { margin: 0; }
+.schedule-icon { width: 1.15em; height: 1.15em; flex: none; vertical-align: middle; }
+.week-card { padding: .6rem; }
+.week-header { margin-bottom: .35rem; padding-left: .35rem; }
+.week-header h2, .agenda-head h2, .lesson-dialog-head h2 { margin: 0; color: var(--text); font-size: 1.02rem; font-weight: 730; letter-spacing: 0; text-transform: none; }
+.week-header h2 { text-transform: capitalize; }
+.week-controls { display: flex; gap: .2rem; }
+.calendar-arrow {
+  display: inline-grid; place-items: center; min-width: 44px; min-height: 44px;
+  padding: 0; border: 1px solid var(--line); background: var(--bg2); color: var(--text);
+}
+.week-days { display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); gap: .14rem; }
+.calendar-day {
+  padding: .27rem 0; min-height: 63px; display: grid; grid-template-rows: auto auto .6rem;
+  justify-items: center; align-items: center; border: 1px solid transparent; border-radius: .65rem;
+  background: transparent; color: var(--schedule-muted); font-size: .81rem;
+}
+.calendar-day strong { font-size: 1rem; color: var(--text); }
+.calendar-mark { line-height: 1; color: var(--btn); }
+.calendar-day:hover { border-color: var(--btn); }
+.calendar-day[aria-pressed="true"] { background: var(--btn); color: var(--schedule-selected-text); }
+.calendar-day[aria-pressed="true"] strong, .calendar-day[aria-pressed="true"] .calendar-mark { color: inherit; }
+.calendar-day[aria-current="date"] strong { color: var(--schedule-today); }
+.calendar-day[aria-current="date"][aria-pressed="true"] { background: var(--schedule-today-bg); border-color: color-mix(in srgb, var(--text) 32%, transparent); color: var(--text); }
+.calendar-day[aria-current="date"][aria-pressed="true"] strong { color: var(--schedule-today); }
+.agenda { margin-top: 1.15rem; }
+.agenda-head { margin-bottom: .7rem; }
+.agenda-head h2 { font-size: 1.2rem; }
+.agenda-head button { flex-shrink: 0; display: inline-flex; align-items: center; gap: .3rem; padding-inline: .75rem; }
+.lesson-list { margin: 0; padding: 0; display: grid; gap: .55rem; list-style: none; }
+.lesson-row { display: grid; grid-template-columns: 3rem minmax(0, 1fr); align-items: start; gap: .45rem; }
+.lesson-time { display: grid; justify-items: center; padding-top: .55rem; color: var(--schedule-muted); font-size: .81rem; font-variant-numeric: tabular-nums; }
+.lesson-time strong { color: var(--text); font-size: .91rem; }
+.lesson-card {
+  display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: center; gap: .35rem;
+  min-height: 60px; padding: .6rem .7rem; width: 100%; color: var(--text);
+  background: var(--bg); border: 1px solid var(--line); border-inline-start: 4px solid var(--btn);
+  text-align: left; overflow-wrap: anywhere;
+}
+.lesson-repeat { padding: .2rem .38rem; border-radius: .4rem; background: var(--accent-soft); color: var(--text); font-size: .75rem; font-weight: 600; }
+.lesson-swipe { --trash-width: 68px; position: relative; min-width: 0; overflow: hidden; border-radius: var(--radius-sm); }
+.lesson-swipe .lesson-card {
+  position: relative; z-index: 1; touch-action: pan-y; user-select: none;
+  padding-inline-start: calc(.7rem - var(--swipe-offset, 0px));
+  transform: translateX(var(--swipe-offset, 0px));
+  transition: transform .18s ease-out, padding-inline-start .18s ease-out;
+}
+.lesson-swipe .lesson-card:focus-visible { outline-offset: -3px; }
+.lesson-swipe.is-open { --swipe-offset: calc(-1 * var(--trash-width)); }
+.lesson-swipe.is-dragging .lesson-card { transition: none; }
+.lesson-trash {
+  position: absolute; inset: 0 0 0 auto; width: var(--trash-width); display: grid; place-items: center;
+  visibility: hidden; padding: 0; background: var(--schedule-danger-bg); color: var(--schedule-danger); font-size: 1.15rem;
+}
+.lesson-trash:focus-visible { outline-offset: -4px; }
+.lesson-swipe.is-open .lesson-trash, .lesson-swipe.is-dragging .lesson-trash { visibility: visible; }
+@media (prefers-reduced-motion: reduce) { .lesson-swipe .lesson-card { transition: none; } }
+.schedule-empty { display: grid; justify-items: center; gap: .38rem; text-align: center; padding: 1.15rem .8rem; }
+.schedule-empty svg { width: 24px; height: 24px; color: var(--btn); }
+.schedule-empty p { margin: 0; }
+
+/* Карточка и форма занятия */
+.lesson-dialog {
+  width: min(420px, calc(100vw - 24px)); max-height: calc(100dvh - 24px);
+  padding: 1rem; border: 1px solid var(--line); border-radius: 20px;
+  background: var(--bg); color: var(--text); overflow: auto;
+}
+.lesson-dialog::backdrop { background: #141a29a8; }
+.lesson-dialog-head { margin-bottom: .7rem; }
+.lesson-dialog-head h2 { font-size: 1.15rem; }
+.lesson-detail p { margin: .25rem 0; }
+.lesson-name { display: block; margin: 0; font-size: 1.45rem; font-weight: 750; overflow-wrap: anywhere; }
+.lesson-detail .lesson-note { margin: .7rem 0; background: var(--bg2); padding: .6rem; border-radius: .6rem; white-space: pre-wrap; overflow-wrap: anywhere; }
+.lesson-detail-actions, .cancel-lesson-actions { display: flex; flex-wrap: wrap; gap: .45rem; margin-top: .8rem; }
+.lesson-detail-actions button, .cancel-lesson-actions button { flex: 1; }
+.lesson-detail-actions .danger-link { color: var(--schedule-danger); min-height: 44px; }
+.cancel-lesson-confirm { background: var(--schedule-danger-bg); color: var(--schedule-danger); }
+.lesson-form { display: grid; gap: .6rem; }
+.lesson-form p { margin: 0; }
+.lesson-fields { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: .5rem; }
+.schedule-field { display: grid; min-width: 0; gap: .28rem; font-size: .89rem; font-weight: 650; }
+.lesson-form :is(input[type="date"], select, textarea) {
+  width: 100%; min-width: 0; min-height: 46px; padding: .5rem .65rem;
+  font: 1rem/1.3 system-ui, sans-serif; color: var(--text);
+  border: 1px solid var(--line); border-radius: .65rem; background: var(--bg2);
+}
+.lesson-form textarea { resize: vertical; }
+.lesson-form select {
+  appearance: none; padding-inline-end: 1.4rem;
+  background: linear-gradient(45deg, transparent 50%, var(--schedule-muted) 50%) right 12px center / 4px 4px no-repeat,
+    linear-gradient(135deg, var(--schedule-muted) 50%, transparent 50%) right 8px center / 4px 4px no-repeat, var(--bg2);
+}
+.time-picker {
+  display: grid; grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr); align-items: center;
+  border: 1px solid var(--line); border-radius: .65rem; background: var(--bg2);
+}
+.lesson-form .time-picker select {
+  min-height: 44px; padding: .35rem .6rem; text-align: center; text-align-last: center; border: 0;
+  background: linear-gradient(45deg, transparent 50%, var(--schedule-muted) 50%) right 8px center / 3px 3px no-repeat,
+    linear-gradient(135deg, var(--schedule-muted) 50%, transparent 50%) right 5px center / 3px 3px no-repeat;
+}
+.repeat-panel { min-width: 0; margin: 0; padding: 0 .58rem .38rem; border: 1px solid var(--line); border-radius: .75rem; }
+.repeat-panel legend { padding-inline: .25rem; font-size: .9rem; font-weight: 680; }
+.repeat-switch { display: flex; align-items: center; gap: .5rem; min-height: 44px; font-size: .9rem; font-weight: 650; cursor: pointer; }
+.lesson-form input[type="checkbox"] { width: 20px; min-height: 20px; padding: 0; margin: 0; accent-color: var(--btn); }
+.repeat-options { display: grid; gap: .46rem; }
+.repeat-days { display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); gap: .18rem; }
+.repeat-day { position: relative; cursor: pointer; min-width: 0; }
+.lesson-form .repeat-day input { position: absolute; inset: 0; width: 100%; height: 100%; opacity: 0; cursor: pointer; }
+.repeat-day span { display: grid; place-items: center; min-height: 44px; border: 1px solid var(--line); border-radius: .5rem; background: var(--bg2); font-size: .82rem; font-weight: 650; }
+.repeat-day input:checked + span { background: var(--btn); color: var(--schedule-selected-text); }
+.repeat-day input:checked:disabled + span { background: var(--accent-soft); color: var(--text); }
+.repeat-day input:focus-visible + span { outline: 2px solid var(--btn); outline-offset: 2px; }
+.repeat-time { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 7rem); gap: .3rem; align-items: center; font-size: .88rem; }
+.repeat-first { min-height: 44px; background: var(--accent-soft); padding: .25rem .5rem; border-radius: .6rem; }
+.repeat-first span { display: block; font-size: .75rem; }
+.repeat-first output { justify-self: end; font-weight: 700; }
+.schedule-error { padding: .55rem .65rem; border-radius: .6rem; background: var(--schedule-danger-bg); color: var(--schedule-danger); font-size: .88rem; }
+.tutor-nav button:focus-visible, #screen-schedule button:focus-visible, .lesson-dialog :is(button,input,select,textarea):focus-visible {
+  outline: 2px solid var(--btn);
+}
+@media (max-width: 570px) {
+  .lesson-dialog { margin: auto auto 0; width: min(420px, 100vw); max-width: 100vw; max-height: calc(100dvh - env(safe-area-inset-top) - 12px); border-radius: 20px 20px 0 0; padding-bottom: calc(1rem + env(safe-area-inset-bottom)); }
+}

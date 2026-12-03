@@ -95,9 +95,11 @@ export async function showTask(id, { push = true } = {}) {
   try {
     a = await api('GET', `/assignments/${id}`);
   } catch (err) {
+    if (location.hash === '#schedule') return;
     showError(err);
     return;
   }
+  if (location.hash === '#schedule') return;
   currentTaskId = id;
   $('task-student').textContent = $('student-name').textContent;
   $('task-body').textContent = a.text;

@@ -4,6 +4,7 @@ import { DatabaseSync } from 'node:sqlite';
 import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { createScheduleStore } from './schedule.js';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const DB_PATH = process.env.DB_PATH || path.join(__dirname, 'data', 'tutor.db');
@@ -363,4 +364,5 @@ export const listPushSubscriptions = (studentId) => q.listPushSubscriptions.all(
 
 // Папка для фото — рядом с файлом базы (в Docker это том app-data)
 export const UPLOADS_DIR = path.join(path.dirname(DB_PATH), 'uploads');
+export const schedule = createScheduleStore(db);
 

@@ -42,7 +42,7 @@ export async function showList({ refresh = false } = {}) {
     showError(err);
     if (err instanceof LoginRequired) return; // уже показан экран входа
   }
-  if (!refresh) show('screen-list');
+  if (!refresh && location.hash !== '#schedule') show('screen-list');
 }
 
 $('add-form').onsubmit = async (e) => {
@@ -81,6 +81,7 @@ export async function showStudent(id, { push = true, credentials = null } = {}) 
       api('GET', `/students/${id}/assignments`),
       loadCategories(),
     ]);
+    if (location.hash === '#schedule') return;
     renderCategoryChips();
     // Средний балл по каждому типу — строкой «таблеток» под общим средним
     $('student-cat-stats').replaceChildren(...statsByCategory(grades).map((c) =>
@@ -117,6 +118,7 @@ export async function showStudent(id, { push = true, credentials = null } = {}) 
     $('access-login').textContent = student.login || '';
     showCredentials(credentials);
   } catch (err) {
+    if (location.hash === '#schedule') return;
     showError(err);
     if (!(err instanceof LoginRequired)) goBack();
     return;

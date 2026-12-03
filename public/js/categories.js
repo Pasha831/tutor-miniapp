@@ -73,9 +73,11 @@ export async function showCategories({ push = true } = {}) {
   try {
     await loadCategories();
   } catch (err) {
+    if (location.hash === '#schedule') return;
     showError(err);
     return;
   }
+  if (location.hash === '#schedule') return;
   renderCategoryList();
   if (push) history.pushState({ ...history.state, view: 'categories' }, '', '#categories');
   show('screen-categories');

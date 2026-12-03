@@ -3,7 +3,7 @@
 // tutor-students / tutor-tasks (репетитор), student-home / student-tasks / push (ученик).
 import { $, showError, api } from './js/core.js';
 import { state } from './js/state.js';
-import { skipNextTransition } from './js/screens.js';
+import { show, skipNextTransition } from './js/screens.js';
 import { onLoggedIn } from './js/login.js';
 import { showList, showStudent } from './js/tutor-students.js';
 import { showTask } from './js/tutor-tasks.js';
@@ -11,6 +11,21 @@ import { showCategories } from './js/categories.js';
 import { showMe, showMyGrades } from './js/student-home.js';
 import { showMyTasks, showMyTask } from './js/student-tasks.js';
 import { enablePullToRefresh } from './js/pull-refresh.js';
+import { showSchedule } from './js/tutor-schedule.js';
+
+$('nav-journal').onclick = () => {
+  if (!$('screen-list').hidden) return;
+  history.pushState(null, '', location.pathname);
+  show('screen-list');
+  window.scrollTo(0, 0);
+  showList();
+};
+$('nav-schedule').onclick = () => {
+  if (!$('screen-schedule').hidden) return;
+  history.pushState({ view: 'schedule' }, '', '#schedule');
+  showSchedule();
+  window.scrollTo(0, 0);
+};
 
 enablePullToRefresh([
   [$('screen-list'), () => showList({ refresh: true })],
@@ -36,7 +51,8 @@ window.addEventListener('popstate', (e) => {
     return;
   }
   // Репетитор: список → карточка ученика → задание; «Типы оценок» — из списка или карточки
-  if (st.view === 'categories') showCategories({ push: false });
+  if (st.view === 'schedule' || location.hash === '#schedule') showSchedule();
+  else if (st.view === 'categories') showCategories({ push: false });
   else if (st.task) showTask(st.task, { push: false });
   else if (st.student) showStudent(st.student, { push: false });
   else showList();
@@ -57,8 +73,11 @@ async function start() {
     const me = await api('GET', '/me');
     state.role = me.role;
     if (state.role === 'student') {
+      if (location.hash === '#schedule') history.replaceState(null, '', location.pathname);
       await showMe();
       if (deepLinkTask) showMyTask(deepLinkTask); // «назад» из задания вернёт на главную
+    } else if (location.hash === '#schedule') {
+      showSchedule();
     } else {
       showList();
     }
@@ -82,6 +101,7 @@ if ('serviceWorker' in navigator) navigator.serviceWorker.register('/sw.js').cat
 
 // Если страницу перезагрузили на внутреннем экране (#student-5) —
 // начинаем с главного, а адрес возвращаем к чистому.
-if (history.state || location.hash) history.replaceState(null, '', location.pathname);
+if (location.hash === '#schedule') history.replaceState({ view: 'schedule' }, '', '#schedule');
+else if (history.state || location.hash) history.replaceState(null, '', location.pathname);
 onLoggedIn(start);
 start();
