@@ -23,13 +23,16 @@ export function show(id) {
   if (current === id) return; // перерисовка того же экрана — без перехода
   for (const s of SCREENS) $(s).hidden = s !== id;
   $('tutor-nav').hidden = !TUTOR_SCREENS.has(id);
+  $('journal-add').hidden = id !== 'screen-list';
   document.body.classList.toggle('has-tutor-nav', TUTOR_SCREENS.has(id));
   const activeTab = id === 'screen-schedule' ? 'nav-schedule' : 'nav-journal';
   for (const tab of $('tutor-nav').querySelectorAll('button')) {
     if (tab.id === activeTab) tab.setAttribute('aria-current', 'page');
     else tab.removeAttribute('aria-current');
   }
-  if (id !== 'screen-schedule' && $('schedule-dialog').open) $('schedule-dialog').close();
+  for (const dialogId of ['schedule-dialog', 'journal-add-sheet']) {
+    if ($(dialogId).open) $(dialogId).close();
+  }
   const el = $(id);
   el.classList.remove('enter-forward', 'enter-back', 'enter-fade');
   const skip = skipNextAnimation || reducedMotion.matches || !current;

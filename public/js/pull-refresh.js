@@ -26,7 +26,7 @@ export function enablePullToRefresh(screens) {
 
   document.addEventListener('touchstart', (event) => {
     if (event.touches.length !== 1) return cancelGesture();
-    if (refreshing || window.scrollY > 1 || event.target.closest?.('input, textarea, select, [contenteditable]')) return;
+    if (refreshing || window.scrollY > 1 || event.target.closest?.('dialog[open], input, textarea, select, [contenteditable]')) return;
     const active = screens.find(([screen]) => !screen.hidden);
     if (!active) return;
     const touch = event.touches[0];

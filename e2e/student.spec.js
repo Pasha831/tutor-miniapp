@@ -1,6 +1,6 @@
 // E2E: доступ ученика — выдача логина и пароля репетитором и вход от лица ученика.
 import { test, expect } from '@playwright/test';
-import { uniq, loginTutor, loginStudent, addStudentWithLogin } from './helpers.js';
+import { uniq, loginTutor, loginStudent, addStudent, addStudentWithLogin } from './helpers.js';
 
 test('переключатель «Репетитор / Ученик» показывает поле логина только ученику', async ({ page }) => {
   await page.goto('/');
@@ -102,9 +102,7 @@ test('новый пароль: старый перестаёт подходит�
 test('доступ можно выдать позже на карточке ученика', async ({ page }) => {
   await loginTutor(page);
   const name = uniq('Без логина ');
-  await page.getByPlaceholder('Имя нового ученика').fill(name);
-  await page.getByRole('button', { name: 'Добавить' }).click();
-  await page.locator('#students li', { hasText: name }).click();
+  await addStudent(page, name);
   await expect(page.locator('#credentials')).toBeHidden();
   await expect(page.getByRole('button', { name: 'Новый пароль' })).toBeHidden();
 
@@ -116,7 +114,7 @@ test('доступ можно выдать позже на карточке уч
   await expect(page.locator('#access-form')).toBeHidden();
 
   // В списке учеников видно, у кого есть вход
-  await page.getByRole('button', { name: '‹ Ученики' }).click();
+  await page.getByRole('button', { name: '‹ Журнал' }).click();
   await expect(page.locator('#students li', { hasText: name })).toContainText(`🔑 ${login}`);
 });
 
@@ -124,7 +122,7 @@ test('при каждом новом входе ученик видит друг
   await loginTutor(page);
   const creds = await addStudentWithLogin(page, uniq('Цитаты '), uniq('quotes'));
   page.once('dialog', (d) => d.accept());
-  await page.getByRole('button', { name: '‹ Ученики' }).click();
+  await page.getByRole('button', { name: '‹ Журнал' }).click();
   await page.getByRole('button', { name: 'Выйти' }).click();
 
   const seen = [];

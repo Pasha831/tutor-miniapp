@@ -18,14 +18,20 @@ async function pull(page, screen, distance, end = 'touchend') {
   }, { distance, end });
 }
 
-test('жест обновляет главные экраны без перезагрузки и сохраняет ввод', async ({ page, browser }) => {
+test('жест обновляет главные экраны и не срабатывает внутри формы добавления', async ({ page, browser }) => {
   await loginTutor(page);
-  const draft = page.getByPlaceholder('Имя нового ученика');
+  await page.getByRole('button', { name: 'Добавить ученика' }).click();
+  const draft = page.getByLabel('Имя', { exact: true });
   await draft.fill('Черновик имени');
   await draft.blur();
   await expect(page.locator('html')).toHaveCSS('overscroll-behavior-y', 'none');
 
   const indicator = page.locator('#pull-refresh');
+  await pull(page, '#journal-add-sheet', 100);
+  await expect(indicator).toBeHidden();
+  await expect(draft).toHaveValue('Черновик имени');
+  await page.getByRole('button', { name: 'Закрыть' }).click();
+  await expect(page.getByRole('dialog')).toBeHidden();
   await pull(page, '#screen-list', 40, null);
   await expect(indicator).toHaveAttribute('data-phase', 'pulling');
   await expect(indicator.locator('.pull-arrow')).toBeVisible();
@@ -43,11 +49,10 @@ test('жест обновляет главные экраны без перез�
     pull(page, '#screen-list', 100),
   ]);
   expect(tutorRefresh.ok()).toBe(true);
-  await expect(draft).toHaveValue('Черновик имени');
   await expect(indicator).toBeHidden();
   await expect(page.getByRole('status')).toBeEmpty();
 
-  const name = uniq('Маша');
+  const name = uniq('Маша ');
   const creds = await addStudentWithLogin(page, name, uniq('kid'));
   const studentContext = await browser.newContext();
   try {

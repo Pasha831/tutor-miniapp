@@ -1,0 +1,62 @@
+import { test, expect } from '@playwright/test';
+import { loginTutor, uniq } from './helpers.js';
+import { moscowTime, shiftDay } from '../public/js/schedule-dates.js';
+
+test('репетитор добавляет ученика через плюс и записывает его из карточки', async ({ page }) => {
+  await loginTutor(page);
+  const fab = page.getByRole('button', { name: 'Добавить ученика' });
+  const nav = page.getByRole('navigation', { name: 'Разделы репетитора' });
+  await expect(fab).toHaveCSS('position', 'fixed');
+  await expect(fab).toHaveCSS('border-radius', '50%');
+  expect((await fab.boundingBox()).y).toBeLessThan((await nav.boundingBox()).y);
+  await fab.click();
+  const sheet = page.getByRole('dialog', { name: 'Добавить ученика' });
+  const add = sheet.getByRole('button', { name: 'Добавить', exact: true });
+  await expect(sheet.getByRole('textbox')).toHaveCount(2);
+  await sheet.getByLabel('Имя', { exact: true }).fill('Анна');
+  await add.click();
+  await expect(sheet).toBeVisible();
+  await page.touchscreen.tap(20, 20);
+  await expect(sheet).toBeHidden();
+
+  await fab.click();
+  const surname = uniq('Соколова');
+  await sheet.getByLabel('Имя', { exact: true }).fill('  Анна ');
+  await sheet.getByLabel('Фамилия', { exact: true }).fill(` ${surname}  `);
+  const create = page.waitForResponse((response) =>
+    response.url().endsWith('/api/students') && response.request().method() === 'POST');
+  await add.click();
+  expect((await create).status()).toBe(201);
+  expect((await create).request().postDataJSON()).toEqual({ name: `Анна ${surname}` });
+  await expect(sheet).toBeHidden();
+  await expect(page.getByRole('heading', { name: `Анна ${surname}` })).toBeVisible();
+  await expect(page.locator('#student-lessons-status')).toHaveText('Занятий пока нет');
+  await expect(page.getByRole('heading', { name: 'Задания', exact: true })).toBeVisible();
+  await expect(page.locator('#grade-buttons').getByRole('button')).toHaveCount(5);
+
+  await page.getByRole('button', { name: 'Добавить занятие' }).click();
+  const lesson = page.getByRole('dialog', { name: 'Добавить занятие' });
+  await expect(lesson.locator('.schedule-learner')).toContainText(`Анна ${surname}`);
+  await expect(lesson.getByRole('combobox', { name: 'Ученик' })).toHaveCount(0);
+  const date = shiftDay(moscowTime().date, 9);
+  await lesson.getByLabel('Первое занятие').fill(date);
+  const start = lesson.getByRole('group', { name: 'Начало' });
+  await start.getByLabel('Часы').selectOption('08');
+  await start.getByLabel('Минуты').selectOption('25');
+  await lesson.getByRole('radio', { name: /1\s*100/ }).check();
+  await lesson.getByRole('checkbox', { name: 'Каждую неделю' }).check();
+  await lesson.getByRole('button', { name: 'Сохранить расписание' }).click();
+  await expect(lesson).toBeHidden();
+  await expect(page.getByRole('heading', { name: `Анна ${surname}` })).toBeVisible();
+  const upcoming = page.locator('#student-lessons').getByRole('button');
+  await expect(upcoming).toHaveCount(3);
+  await expect(upcoming.first()).toContainText('08:25');
+  await upcoming.first().click();
+  await expect(page.locator('#screen-schedule')).toBeVisible();
+  await expect(page.locator(`[data-date="${date}"]`)).toHaveAttribute('aria-pressed', 'true');
+  await expect(page.locator('.lesson-card').filter({ hasText: surname })).toContainText(/1\s*100\s*₽/);
+  await page.goBack();
+  await expect(page.getByRole('heading', { name: `Анна ${surname}` })).toBeVisible();
+  await page.getByRole('button', { name: '‹ Журнал' }).click();
+  await expect(page.getByRole('list', { name: 'Ученики' }).getByRole('button', { name: new RegExp(surname) })).toContainText('08:25');
+});

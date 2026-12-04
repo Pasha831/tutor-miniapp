@@ -1,4 +1,4 @@
-import { LESSON_PRICES, calendarDate, canCancel, clock, minutes, removalAction, shiftDay, weekday } from './public/js/schedule-dates.js';
+import { LESSON_PRICES, calendarDate, canCancel, clock, minutes, moscowTime, removalAction, shiftDay, weekday } from './public/js/schedule-dates.js';
 
 const dayLabel = new Intl.DateTimeFormat('ru', { timeZone: 'UTC', day: 'numeric', month: 'long' });
 const invalid = (error) => ({ status: 400, error });
@@ -116,6 +116,43 @@ export function createScheduleStore(db) {
     }
   }
 
+  function upcoming(tutorId, studentId) {
+    const now = moscowTime();
+    const schedule = read(tutorId);
+    const candidates = [];
+    const add = (item) => {
+      if (item && (item.date > now.date || (item.date === now.date && item.start >= now.start))) {
+        candidates.push(item);
+        return true;
+      }
+      return false;
+    };
+    for (const rule of schedule.rules) {
+      if (studentId && rule.student_id !== studentId) continue;
+      if (!rule.weekly) {
+        add(occurrence(schedule, rule, rule.date));
+        continue;
+      }
+      const first = rule.date > now.date ? rule.date : now.date;
+      let date = shiftDay(first, (weekday(rule.date) - weekday(first) + 7) % 7);
+      for (let found = 0; found < 3 && /^\d{4}-\d{2}-\d{2}$/.test(date); date = shiftDay(date, 7)) {
+        if (!schedule.exceptions.has(key(rule.id, date)) && add(occurrence(schedule, rule, date))) found += 1;
+      }
+    }
+    const rulesById = new Map(schedule.rules.map((rule) => [rule.id, rule]));
+    for (const amended of schedule.exceptions.values()) {
+      if (!amended.date || (studentId && amended.student_id !== studentId)) continue;
+      add(occurrence(schedule, rulesById.get(amended.lesson_id), amended.occurrence));
+    }
+    const counts = new Map();
+    return candidates.sort((a, b) => a.date.localeCompare(b.date) || a.start.localeCompare(b.start)).filter((item) => {
+      const count = counts.get(item.student_id) || 0;
+      if (count === 3) return false;
+      counts.set(item.student_id, count + 1);
+      return true;
+    });
+  }
+
   function transaction(action) {
     db.exec('BEGIN IMMEDIATE');
     try {
@@ -129,6 +166,7 @@ export function createScheduleStore(db) {
   }
 
   return {
+    upcoming,
     week(tutorId, start) {
       const schedule = read(tutorId);
       return Array.from({ length: 7 }, (_, index) => onDate(schedule, shiftDay(start, index))).flat();
@@ -203,6 +241,15 @@ export function registerScheduleRoutes(tutor, store, validDate) {
       return send(res, invalid('Укажите понедельник нужной недели'));
     }
     return res.set('Cache-Control', 'private, no-store').json(store.week(req.tutorId, week));
+  });
+
+  tutor.get('/schedule/upcoming', (req, res) => {
+    const { student_id } = req.query;
+    const id = Number(student_id);
+    if (student_id !== undefined && (typeof student_id !== 'string' || !Number.isSafeInteger(id) || id < 1)) {
+      return send(res, invalid('Укажите ученика из журнала'));
+    }
+    return res.set('Cache-Control', 'private, no-store').json(store.upcoming(req.tutorId, id));
   });
 
   tutor.post('/schedule', (req, res) => {

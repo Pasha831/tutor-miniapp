@@ -70,7 +70,7 @@ test('полный цикл: задание с фото → сдача с фот
   await expect(kid.locator('#my-task-comment-view')).toHaveText('Прочитал, вопрос 3 не понял');
 
   // --- Репетитор проверяет ---
-  await page.getByRole('button', { name: '‹ Ученики' }).click();
+  await page.getByRole('button', { name: '‹ Журнал' }).click();
   await expect(page.locator('#students li', { hasText: name })).toContainText('📥 1 на проверке');
   await page.locator('#students li', { hasText: name }).click();
   const task = page.locator('#tasks li', { hasText: text });

@@ -1,9 +1,11 @@
 import { $, api, plural, showError, toast, LoginRequired } from './core.js';
 import { show } from './screens.js';
+import { bindBottomSheet } from './bottom-sheet.js';
 import { LESSON_PRICES, calendarDate, canCancel, clock, hasEnded, minutes, monday, moscowTime, removalAction, shiftDay, weekday } from './schedule-dates.js';
 
 const screen = $('screen-schedule');
 const dialog = $('schedule-dialog');
+const dismissDialog = bindBottomSheet(dialog);
 const weekdays = ['Понедельник', 'Вторник', 'Среда', 'Четверг', 'Пятница', 'Суббота', 'Воскресенье'];
 const shortDays = ['Пн', 'Вт', 'Ср', 'Чт', 'Пт', 'Сб', 'Вс'];
 const dayFormat = new Intl.DateTimeFormat('ru', { timeZone: 'UTC', day: 'numeric', month: 'long' });
@@ -128,9 +130,17 @@ async function load(focus) {
   }
 }
 
-export function showSchedule() {
+export function showSchedule(date) {
+  if (date) selected = date;
   show('screen-schedule');
   return load();
+}
+
+export function openSchedule(date) {
+  if (!screen.hidden) return;
+  history.pushState({ view: 'schedule', date }, '', '#schedule');
+  showSchedule(date);
+  window.scrollTo(0, 0);
 }
 
 function selectDate(date, focus) {
@@ -148,27 +158,6 @@ function showDialog(title, body) {
     dialog.showModal();
   }
   else dialog.querySelector('button').focus();
-}
-
-async function dismissDialog() {
-  if (!dialog.open || 'closing' in dialog.dataset) return;
-  const { transform, opacity } = getComputedStyle(dialog);
-  dialog.style.setProperty('--lesson-dialog-exit-from', transform);
-  dialog.style.setProperty('--lesson-dialog-exit-opacity', opacity);
-  dialog.style.setProperty('--lesson-backdrop-exit-opacity', getComputedStyle(dialog, '::backdrop').opacity);
-  dialog.dataset.closing = '';
-  const exit = dialog.getAnimations().find((animation) => animation.animationName === 'lesson-dialog-exit');
-  await exit?.finished.catch(() => {});
-  if ('closing' in dialog.dataset) {
-    if (dialog.open) dialog.close();
-    delete dialog.dataset.closing;
-  }
-}
-
-function isBackdrop(event) {
-  if (event.target !== dialog) return false;
-  const { left, right, top, bottom } = dialog.getBoundingClientRect();
-  return event.clientX < left || event.clientX > right || event.clientY < top || event.clientY > bottom;
 }
 
 function lessonDetails(lesson) {
@@ -217,18 +206,23 @@ function repeatFields() {
     </div></fieldset>`;
 }
 
-function editLesson(lesson) {
+export function addLessonFor(student, onSaved) {
+  editLesson(null, { student, onSaved });
+}
+
+function editLesson(lesson, { student, onSaved } = {}) {
   editing = lesson;
-  if (!lesson && !students.length) {
+  if (!lesson && !student && !students.length) {
     showDialog('Добавить занятие', '<p>Сначала добавьте ученика в журнал.</p><button class="secondary" type="button" data-action="journal">Открыть журнал</button>');
     return;
   }
   const now = moscowTime();
   const halfHour = 30 * 60 * 1000;
   const rounded = moscowTime(Math.ceil(Date.now() / halfHour) * halfHour);
-  const item = lesson || { date: selected === now.date ? rounded.date : selected, start: rounded.start, duration: 60, note: '' };
+  const item = lesson || { date: student || selected === now.date ? rounded.date : selected, start: rounded.start, duration: 60, note: '' };
   showDialog(lesson ? 'Изменить занятие' : 'Добавить занятие', `<form class="lesson-form">
-    ${lesson ? `<p class="lesson-name">${escape(lesson.student_name)}</p>` : `<label class="schedule-field">Ученик<select name="student" required>
+    ${student ? `<p class="schedule-learner"><span class="schedule-muted">Ученик</span><strong>${escape(student.name)}</strong></p><input type="hidden" name="student" value="${student.id}">`
+      : lesson ? `<p class="lesson-name">${escape(lesson.student_name)}</p>` : `<label class="schedule-field">Ученик<select name="student" required>
       <option value="" disabled selected>Выберите ученика</option>${students.map((student) => `<option value="${student.id}">${escape(student.name)}</option>`).join('')}</select></label>`}
     <div class="lesson-fields">
       <label class="schedule-field">${lesson ? 'Дата' : 'Первое занятие'}<input type="date" name="date" required value="${item.date}"></label>
@@ -246,6 +240,7 @@ function editLesson(lesson) {
     <p class="schedule-error" role="alert" hidden></p>
     <button type="submit">Сохранить занятие</button>
   </form>`);
+  dialog.querySelector('form').onsubmit = (event) => saveLesson(event, onSaved);
 }
 
 function updateRepeat(form, target) {
@@ -288,15 +283,19 @@ function confirmCancellation(lesson) {
   dialog.querySelector('[autofocus]').focus();
 }
 
-async function write(button, method, url, body, date, message) {
+async function write(button, method, url, body, date, message, onSaved) {
   const error = dialog.querySelector('.schedule-error');
   button.disabled = true;
+  dialog.dataset.saving = '';
   try {
     await api(method, url, body);
-    if (!button.isConnected || screen.hidden) return;
+    if (!button.isConnected || !dialog.open) return;
     dialog.close();
-    selected = date;
-    await load('[data-action="add"]');
+    if (onSaved) await onSaved();
+    else {
+      selected = date;
+      await load('[data-action="add"]');
+    }
     toast(message);
   } catch (err) {
     if (err instanceof LoginRequired) return;
@@ -305,6 +304,7 @@ async function write(button, method, url, body, date, message) {
     error.hidden = false;
   } finally {
     button.disabled = false;
+    delete dialog.dataset.saving;
   }
 }
 
@@ -331,8 +331,9 @@ dialog.addEventListener('input', (event) => {
   if (form.elements.repeat && event.target.matches('[name="repeat"], [name="date"], [data-lesson-start] select, [data-repeat-day]')) updateRepeat(form, event.target);
 });
 
-dialog.addEventListener('submit', (event) => {
+function saveLesson(event, onSaved) {
   event.preventDefault();
+  if ('saving' in dialog.dataset || 'closing' in dialog.dataset) return;
   const form = event.target;
   const { date, duration, note, price, student, repeat } = form.elements;
   const body = {
@@ -347,24 +348,12 @@ dialog.addEventListener('submit', (event) => {
   if (repeat.checked) body.repeat = [...form.querySelectorAll('[data-repeat-row]:not([hidden])')].map((row) => ({
     day: Number(row.dataset.repeatRow), start: readTime(row),
   }));
-  write(event.submitter, 'POST', '/schedule', body, body.date, repeat.checked ? 'Еженедельное расписание сохранено' : 'Занятие добавлено');
-});
+  write(event.submitter, 'POST', '/schedule', body, body.date,
+    repeat.checked ? 'Еженедельное расписание сохранено' : 'Занятие добавлено', onSaved);
+}
 
-let backdropPressed = false;
-dialog.addEventListener('pointerdown', (event) => {
-  backdropPressed = event.isPrimary && event.button === 0 && isBackdrop(event);
-});
-dialog.addEventListener('cancel', (event) => {
-  event.preventDefault();
-  dismissDialog();
-});
 dialog.addEventListener('click', (event) => {
-  if ('closing' in dialog.dataset) return;
-  if (backdropPressed && isBackdrop(event)) {
-    backdropPressed = false;
-    dismissDialog();
-    return;
-  }
+  if ('closing' in dialog.dataset || 'saving' in dialog.dataset) return;
   const button = event.target.closest('[data-action]');
   if (button) actions[button.dataset.action](button);
 });

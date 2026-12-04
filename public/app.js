@@ -11,7 +11,7 @@ import { showCategories } from './js/categories.js';
 import { showMe, showMyGrades } from './js/student-home.js';
 import { showMyTasks, showMyTask } from './js/student-tasks.js';
 import { enablePullToRefresh } from './js/pull-refresh.js';
-import { showSchedule } from './js/tutor-schedule.js';
+import { openSchedule, showSchedule } from './js/tutor-schedule.js';
 
 $('nav-journal').onclick = () => {
   if (!$('screen-list').hidden) return;
@@ -20,12 +20,7 @@ $('nav-journal').onclick = () => {
   window.scrollTo(0, 0);
   showList();
 };
-$('nav-schedule').onclick = () => {
-  if (!$('screen-schedule').hidden) return;
-  history.pushState({ view: 'schedule' }, '', '#schedule');
-  showSchedule();
-  window.scrollTo(0, 0);
-};
+$('nav-schedule').onclick = () => openSchedule();
 
 enablePullToRefresh([
   [$('screen-list'), () => showList({ refresh: true })],
@@ -51,11 +46,14 @@ window.addEventListener('popstate', (e) => {
     return;
   }
   // Репетитор: список → карточка ученика → задание; «Типы оценок» — из списка или карточки
-  if (st.view === 'schedule' || location.hash === '#schedule') showSchedule();
+  if (st.view === 'schedule' || location.hash === '#schedule') showSchedule(st.date);
   else if (st.view === 'categories') showCategories({ push: false });
   else if (st.task) showTask(st.task, { push: false });
   else if (st.student) showStudent(st.student, { push: false });
-  else showList();
+  else {
+    if (location.hash !== '#journal') history.replaceState({ view: 'journal' }, '', '#journal');
+    showList();
+  }
 });
 
 

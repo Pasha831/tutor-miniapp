@@ -29,7 +29,7 @@ test('панель видна репетитору, переключает вк�
   await page.reload();
   await expect(page.getByRole('heading', { name: 'Расписание' })).toBeVisible();
   await nav.getByRole('button', { name: 'Журнал' }).click();
-  await expect(page.getByRole('heading', { name: 'Ученики' })).toBeVisible();
+  await expect(page.getByRole('heading', { name: 'Журнал', exact: true })).toBeVisible();
 
   let releaseGrades;
   const pendingGrades = new Promise((resolve) => { releaseGrades = resolve; });

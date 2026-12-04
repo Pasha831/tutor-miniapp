@@ -11,7 +11,7 @@ export async function loginTutor(page, { tab = 'journal' } = {}) {
   await expect(page.getByRole('heading', { name: 'Расписание', exact: true })).toBeVisible();
   if (tab === 'journal') {
     await page.getByRole('button', { name: 'Журнал', exact: true }).click();
-    await expect(page.getByRole('heading', { name: 'Ученики' })).toBeVisible();
+    await expect(page.getByRole('heading', { name: 'Журнал', exact: true })).toBeVisible();
   }
 }
 
@@ -23,12 +23,21 @@ export async function loginStudent(page, login, password) {
   await page.getByRole('button', { name: 'Войти' }).click();
 }
 
-// Репетитор добавляет ученика с логином; возвращает показанные логин и пароль.
-export async function addStudentWithLogin(page, name, login) {
-  await page.getByPlaceholder('Имя нового ученика').fill(name);
-  await page.getByPlaceholder('Логин (необязательно)').fill(login);
-  await page.getByRole('button', { name: 'Добавить' }).click();
+export async function addStudent(page, name) {
+  const [first, ...last] = name.split(' ');
+  await page.getByRole('button', { name: 'Добавить ученика' }).click();
+  const sheet = page.getByRole('dialog', { name: 'Добавить ученика' });
+  await sheet.getByLabel('Имя', { exact: true }).fill(first);
+  await sheet.getByLabel('Фамилия', { exact: true }).fill(last.join(' '));
+  await sheet.getByRole('button', { name: 'Добавить', exact: true }).click();
   await expect(page.getByRole('heading', { name })).toBeVisible();
+}
+
+// Доступ выдаётся из карточки, пароль показывается после выдачи.
+export async function addStudentWithLogin(page, name, login) {
+  await addStudent(page, name);
+  await page.getByPlaceholder('Логин для ученика').fill(login);
+  await page.getByRole('button', { name: 'Выдать' }).click();
   await expect(page.locator('#credentials')).toBeVisible();
   return {
     login: await page.locator('#cred-login').textContent(),

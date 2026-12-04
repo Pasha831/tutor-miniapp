@@ -14,6 +14,7 @@
   <meta name="mobile-web-app-capable" content="yes">
   <link rel="stylesheet" href="/style.css">
   <link rel="stylesheet" href="/schedule.css">
+  <link rel="stylesheet" href="/journal.css">
 </head>
 <body>
   <!-- Экран входа: показывается, только когда сервер ответил «нужно войти» -->
@@ -44,31 +45,33 @@
 
   <!-- Экран репетитора 1: список учеников -->
   <section id="screen-list" hidden>
-    <div class="title-row">
-      <h1>Ученики</h1>
+    <header class="journal-header">
       <div class="title-actions">
         <button id="open-categories" class="link-btn" type="button">Типы оценок</button>
         <button id="logout" class="link-btn" hidden>Выйти</button>
       </div>
-    </div>
-    <form id="add-form" class="card add-form">
-      <input id="add-name" placeholder="Имя нового ученика" maxlength="100" autocomplete="off" enterkeyhint="next">
-      <div class="row">
-        <input id="add-login" placeholder="Логин (необязательно)" maxlength="32"
-               autocomplete="off" autocapitalize="none" spellcheck="false" enterkeyhint="done">
-        <button type="submit">Добавить</button>
-      </div>
-    </form>
-    <ul id="students" class="list"></ul>
-    <p id="empty" class="hint center" hidden>Пока нет учеников — добавьте первого 👆</p>
+      <h1>Журнал</h1>
+      <p id="journal-count" class="sub"></p>
+    </header>
+    <ul id="students" class="journal-list" aria-label="Ученики"></ul>
+    <p id="empty" class="card hint" hidden>Учеников пока нет</p>
   </section>
 
   <!-- Экран репетитора 2: карточка ученика -->
   <section id="screen-student" hidden>
-    <button id="back" class="back-btn">‹ Ученики</button>
-    <h1 id="student-name"></h1>
+    <button id="back" class="back-btn">‹ Журнал</button>
+    <header class="journal-profile">
+      <span id="student-avatar" class="journal-avatar" aria-hidden="true"></span>
+      <h1 id="student-name"></h1>
+    </header>
     <p id="student-stats" class="hint"></p>
     <div id="student-cat-stats" class="cat-stats"></div>
+    <section class="card student-lessons" aria-labelledby="student-lessons-title">
+      <h2 id="student-lessons-title">Ближайшие занятия</h2>
+      <p id="student-lessons-status" class="sub"></p>
+      <button id="student-add-lesson" type="button">Добавить занятие</button>
+      <ul id="student-lessons" class="journal-list"></ul>
+    </section>
 
     <!-- Логин и пароль ученика: пароль показывается один раз, сразу после выдачи -->
     <div id="credentials" class="card credentials" hidden>
@@ -302,6 +305,22 @@
   </section>
 
   <section id="screen-schedule" aria-label="Расписание репетитора" hidden></section>
+  <button id="journal-add" class="journal-fab" type="button" aria-label="Добавить ученика" aria-haspopup="dialog" aria-controls="journal-add-sheet" hidden>
+    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg>
+  </button>
+  <dialog id="journal-add-sheet" class="lesson-dialog student-add-sheet" aria-labelledby="journal-add-title">
+    <div class="sheet-grip" aria-hidden="true"></div>
+    <div class="lesson-dialog-head">
+      <h2 id="journal-add-title">Добавить ученика</h2>
+      <button id="journal-add-close" class="calendar-arrow" type="button" aria-label="Закрыть" autofocus>✕</button>
+    </div>
+    <form id="add-form" class="lesson-form">
+      <label class="schedule-field">Имя<input id="add-first" required maxlength="49" autocomplete="given-name" enterkeyhint="next" placeholder="Например, Анна"></label>
+      <label class="schedule-field">Фамилия<input id="add-last" required maxlength="50" autocomplete="family-name" enterkeyhint="done" placeholder="Например, Соколова"></label>
+      <p id="add-error" class="schedule-error" role="alert" hidden></p>
+      <button id="add-submit" type="submit">Добавить</button>
+    </form>
+  </dialog>
   <nav id="tutor-nav" class="tutor-nav" aria-label="Разделы репетитора" hidden>
     <button id="nav-schedule" type="button" aria-controls="screen-schedule" aria-current="page">
       <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="5" width="18" height="16" rx="3"/><path d="M3 10h18M8 3v4m8-4v4m-8 7h2m4 0h2m-8 4h2"/></svg>

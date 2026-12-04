@@ -10,7 +10,7 @@ test('вглубь — справа, назад — слева, выход — �
   await loginTutor(page);
   const name = uniq('Переход ');
   await addStudentWithLogin(page, name, uniq('anim')); // открывает карточку ученика
-  await page.getByRole('button', { name: '‹ Ученики' }).click();
+  await page.getByRole('button', { name: '‹ Журнал' }).click();
   await expect(page.locator('#screen-list')).toBeVisible(); // класс мог остаться с прошлого показа
   await expect(page.locator('#screen-list')).toHaveClass(/enter-back/);
   expect(await animationOf(page, 'screen-list')).toBe('enter-back');
@@ -43,7 +43,7 @@ test('«Уменьшение движения» в системе — перех
   await loginTutor(page);
   const name = uniq('Тихо ');
   await addStudentWithLogin(page, name, uniq('calm'));
-  await page.getByRole('button', { name: '‹ Ученики' }).click();
+  await page.getByRole('button', { name: '‹ Журнал' }).click();
   await expect(page.locator('#screen-list')).toBeVisible();
   await expect(page.locator('#screen-list')).not.toHaveClass(/enter-/);
   expect(await animationOf(page, 'screen-list')).toBe('none');
@@ -53,7 +53,7 @@ test('во время перехода страница ни в один кад�
   await loginTutor(page);
   const name = uniq('Ширина ');
   await addStudentWithLogin(page, name, uniq('wide'));
-  await page.getByRole('button', { name: '‹ Ученики' }).click();
+  await page.getByRole('button', { name: '‹ Журнал' }).click();
   // Каждый кадр, пока экран едет, замеряем, не стала ли страница шире окна
   await page.evaluate(() => {
     window.__maxOverflow = 0;

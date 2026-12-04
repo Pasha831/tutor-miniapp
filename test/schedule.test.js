@@ -115,4 +115,27 @@ describe('расписание репетитора', () => {
     assert.deepEqual((await week(old)).data, []);
     assert.equal((await week(shiftDay(old, 7))).data[0].price, 900);
   });
+
+  test('ближайшие занятия учитывают перенос и отмену, ограничены тремя на ученика и доступны репетитору', async () => {
+    const newStudent = (await call('POST', '/students', { name: 'Соня Тестова' })).data.id;
+    const next = shiftDay(later, 100);
+    const query = '/schedule/upcoming?student_id=' + newStudent;
+    assert.equal((await server.request('GET', '/api' + query, { cookie: learner })).status, 403);
+    assert.equal((await call('GET', '/schedule/upcoming?student_id=abc')).status, 400);
+    assert.deepEqual((await call('GET', query)).data, []);
+    assert.equal((await call('POST', '/schedule', fields({
+      student_id: newStudent, date: next, start: '08:00', repeat: [],
+    }))).status, 201);
+    const [first] = (await call('GET', query)).data;
+    assert.equal((await call('DELETE', `/schedule/${first.id}/${next}`)).status, 204);
+    const second = shiftDay(next, 7);
+    const moved = shiftDay(second, -2);
+    assert.equal((await call('PATCH', `/schedule/${first.id}/${second}`, fields({ date: moved, start: '10:10' }))).status, 204);
+    const upcoming = await call('GET', query);
+    assert.equal(upcoming.headers.get('cache-control'), 'private, no-store');
+    assert.deepEqual(upcoming.data.map((item) => [item.student_id, item.date, item.start]), [
+      [newStudent, moved, '10:10'], [newStudent, shiftDay(next, 14), '08:00'], [newStudent, shiftDay(next, 21), '08:00'],
+    ]);
+    assert.equal((await call('GET', '/schedule/upcoming')).data.filter((item) => item.student_id === newStudent).length, 3);
+  });
 });
