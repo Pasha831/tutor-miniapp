@@ -175,19 +175,43 @@ test('карточка уведомлений: «Включить», «запр�
   await loginTutor(page);
   const creds = await addStudentWithLogin(page, uniq('Пуш '), uniq('push'));
 
+  async function contextWithPush(permission) {
+    const context = await browser.newContext();
+    await context.addInitScript((initialPermission) => {
+      // Playwright не устанавливает приложение и не открывает системный диалог iOS.
+      // Подставляем только API устройства, путь запроса подписки работает с настоящим сервером.
+      Object.defineProperty(window, 'PushManager', { configurable: true, value: class {} });
+      Object.defineProperty(window, 'Notification', { configurable: true, value: {
+        permission: initialPermission, requestPermission: async () => 'granted',
+      } });
+      Object.defineProperty(navigator, 'serviceWorker', { configurable: true, value: {
+        register: async () => {},
+        ready: Promise.resolve({ pushManager: {
+          getSubscription: async () => null,
+          subscribe: async () => ({ toJSON: () => ({
+            endpoint: 'https://push.example/browser-test', keys: { p256dh: 'public-key', auth: 'auth-key' },
+          }) }),
+        } }),
+      } });
+    }, permission);
+    return context;
+  }
+
   // Разрешение ещё не спрашивали → кнопка «Включить»
-  const ctx = await browser.newContext();
-  // Тестовый Chromium всегда отвечает «запрещено», поэтому «ещё не спрашивали» подставляем сами
-  await ctx.addInitScript(() => Object.defineProperty(Notification, 'permission', { get: () => 'default' }));
+  const ctx = await contextWithPush('default');
   const kid = await ctx.newPage();
   await loginStudent(kid, creds.login, creds.password);
   await expect(kid.locator('#push-card')).toBeVisible();
   await expect(kid.locator('#push-text')).toHaveText('Сообщим о новых заданиях и оценках');
-  await expect(kid.getByRole('button', { name: 'Включить' })).toBeVisible();
+  const subscription = kid.waitForResponse((response) => response.url().endsWith('/api/push/subscribe'));
+  await kid.getByRole('button', { name: 'Включить' }).click();
+  expect((await subscription).status()).toBe(201);
+  await expect(kid.locator('#push-card')).toBeHidden();
+  await expect(kid.locator('#toast')).toHaveText('Уведомления включены 🔔');
   await ctx.close();
 
   // Уведомления запрещены в настройках → только подсказка
-  const denied = await browser.newContext();
+  const denied = await contextWithPush('denied');
   const blocked = await denied.newPage();
   await loginStudent(blocked, creds.login, creds.password);
   await expect(blocked.locator('#push-text')).toHaveText('Уведомления запрещены в настройках телефона');

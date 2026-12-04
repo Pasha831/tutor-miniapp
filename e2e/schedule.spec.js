@@ -57,7 +57,7 @@ test('панель видна репетитору, переключает вк�
   } finally { await context.close(); }
 });
 
-test('серия с разным временем, свайп, подтверждение и защита прошедших занятий', async ({ page, browserName }) => {
+test('серия с разным временем, отмена свайпом и перенос одного урока', async ({ page, browserName }) => {
   await loginTutor(page);
   const name = uniq('Лёва ');
   const snapshot = await page.request.post('/api/students', { data: { name } });
@@ -164,4 +164,29 @@ test('серия с разным временем, свайп, подтверж�
   await page.getByRole('button', { name: 'Следующая неделя' }).click();
   await page.locator(`.calendar-day[data-date="${shiftDay(base, 7)}"]`).click();
   await expect(page.locator('.lesson-time')).toContainText('16:05');
+
+  await card.click();
+  await dialog.getByRole('button', { name: 'Изменить', exact: true }).click();
+  const movedDate = shiftDay(base, 10);
+  await dialog.getByLabel('Дата', { exact: true }).fill(movedDate);
+  const newTime = dialog.getByRole('group', { name: 'Начало' });
+  await newTime.getByLabel('Часы').selectOption('18');
+  await newTime.getByLabel('Минуты').selectOption('30');
+  const save = dialog.getByRole('button', { name: 'Сохранить занятие' });
+  await save.click();
+  await expect(dialog.getByRole('alert')).toContainText('Это время занято');
+  await newTime.getByLabel('Часы').selectOption('19');
+  await newTime.getByLabel('Минуты').selectOption('45');
+  await dialog.getByLabel('Заметка').fill('Однократный перенос');
+  await save.click();
+  await expect(dialog).toBeHidden();
+  await expect(page.locator('.lesson-time').filter({ hasText: '19:45' })).toBeVisible();
+  await expect(page.locator('.lesson-time').filter({ hasText: '18:30' })).toBeVisible();
+  await card.last().click();
+  await expect(dialog.getByText('Однократный перенос')).toBeVisible();
+  await dialog.getByRole('button', { name: 'Закрыть' }).click();
+  await page.locator(`.calendar-day[data-date="${shiftDay(base, 7)}"]`).click();
+  await expect(card).toHaveCount(0);
+  await page.getByRole('button', { name: 'Следующая неделя' }).click();
+  await expect(page.locator('.lesson-time').filter({ hasText: '16:05' })).toBeVisible();
 });

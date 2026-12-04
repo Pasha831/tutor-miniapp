@@ -1,5 +1,4 @@
-# CI: на каждый push и pull request прогоняем все тесты.
-# Заработает, когда проект окажется на GitHub (git remote add origin … && git push).
+# CI повторяет локальную проверку релиза на каждом push и pull request.
 name: CI
 
 on:
@@ -20,15 +19,8 @@ jobs:
 
       - run: npm ci
 
-      # ESLint: имена, которые использованы, но не объявлены и не импортированы, и т. п.
-      - run: npm run lint
-
-      # Юнит- и API-тесты (node:test): пароль, сессии и REST API
-      - run: npm test
-
-      # E2E в настоящем браузере (Playwright + Chromium)
-      - run: npx playwright install --with-deps chromium
-      - run: npm run test:e2e
+      - run: npx playwright install --with-deps chromium webkit
+      - run: npm run verify:release
 
       # Если E2E упали — отчёт с трейсами можно скачать со страницы запуска
       - uses: actions/upload-artifact@v4

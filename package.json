@@ -9,6 +9,7 @@
     "deploy": "sh scripts/deploy.sh",
     "set-password": "sh scripts/set-password.sh",
     "test:e2e": "playwright test",
+    "verify:release": "npm run lint && npm test && npm run test:e2e -- --browser chromium --forbid-only --fail-on-flaky-tests && npm run test:e2e -- --browser webkit --forbid-only --fail-on-flaky-tests",
     "lint": "eslint ."
   },
   "author": "",
