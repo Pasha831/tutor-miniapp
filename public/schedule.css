@@ -85,6 +85,8 @@ body.has-tutor-nav #toast { bottom: calc(88px + env(safe-area-inset-bottom)); z-
 .agenda-head { margin-bottom: .7rem; }
 .agenda-head h2 { font-size: 1.2rem; }
 .agenda-head button { flex-shrink: 0; display: inline-flex; align-items: center; gap: .3rem; padding-inline: .75rem; }
+.agenda-summary { margin-top: .75rem; padding-inline: .15rem; font-size: .88rem; }
+.agenda-summary p { margin: .2rem 0; }
 .lesson-list { margin: 0; padding: 0; display: grid; gap: .55rem; list-style: none; }
 .lesson-row { display: grid; grid-template-columns: 3rem minmax(0, 1fr); align-items: start; gap: .45rem; }
 .lesson-time { display: grid; justify-items: center; padding-top: .55rem; color: var(--schedule-muted); font-size: .81rem; font-variant-numeric: tabular-nums; }
@@ -96,6 +98,11 @@ body.has-tutor-nav #toast { bottom: calc(88px + env(safe-area-inset-bottom)); z-
   text-align: left; overflow-wrap: anywhere;
 }
 .lesson-repeat { padding: .2rem .38rem; border-radius: .4rem; background: var(--accent-soft); color: var(--text); font-size: .75rem; font-weight: 600; }
+.lesson-card-meta { display: grid; justify-items: end; gap: .2rem; }
+.lesson-price { font-size: .88rem; font-weight: 750; font-variant-numeric: tabular-nums; white-space: nowrap; }
+.lesson-row.is-past :is(.lesson-card, .lesson-repeat) { background: var(--bg2); color: var(--schedule-muted); }
+.lesson-row.is-past .lesson-card { border-inline-start-color: var(--line); }
+.lesson-row.is-past .lesson-time strong { color: var(--schedule-muted); }
 .lesson-swipe { --trash-width: 68px; --trash-gap: 6px; display: grid; min-width: 0; overflow: hidden; border-radius: var(--radius-sm); }
 .lesson-swipe > button { grid-area: 1 / 1; }
 .lesson-swipe .lesson-card {
@@ -150,7 +157,9 @@ body.has-tutor-nav #toast { bottom: calc(88px + env(safe-area-inset-bottom)); z-
 .lesson-detail p { margin: .25rem 0; }
 .lesson-name { display: block; margin: 0; font-size: 1.45rem; font-weight: 750; overflow-wrap: anywhere; }
 .lesson-detail .lesson-note { margin: .7rem 0; background: var(--bg2); padding: .6rem; border-radius: .6rem; white-space: pre-wrap; overflow-wrap: anywhere; }
+.lesson-detail .lesson-detail-price { display: flex; justify-content: space-between; gap: .5rem; padding: .5rem .65rem; border-radius: .65rem; background: var(--accent-soft); }
 .lesson-detail-actions, .cancel-lesson-actions { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: .45rem; margin-top: .8rem; }
+.lesson-detail-actions button:only-child { grid-column: 1 / -1; }
 .lesson-detail-actions button, .cancel-lesson-actions button {
   display: inline-flex; align-items: center; justify-content: center; gap: .3rem;
   min-height: 40px; margin: 0; padding: .5rem .65rem; line-height: 1.25;
@@ -180,8 +189,19 @@ body.has-tutor-nav #toast { bottom: calc(88px + env(safe-area-inset-bottom)); z-
   background: linear-gradient(45deg, transparent 50%, var(--schedule-muted) 50%) right 8px center / 3px 3px no-repeat,
     linear-gradient(135deg, var(--schedule-muted) 50%, transparent 50%) right 5px center / 3px 3px no-repeat;
 }
-.repeat-panel { min-width: 0; margin: 0; padding: 0 .58rem .38rem; border: 1px solid var(--line); border-radius: .75rem; }
-.repeat-panel legend { padding-inline: .25rem; font-size: .9rem; font-weight: 680; }
+.repeat-panel, .price-panel { min-width: 0; margin: 0; padding: 0 .58rem .38rem; border: 1px solid var(--line); border-radius: .75rem; }
+.repeat-panel legend, .price-panel legend { padding-inline: .25rem; font-size: .9rem; font-weight: 680; }
+.price-options { display: grid; grid-template-columns: repeat(auto-fit, minmax(3.2rem, 1fr)); gap: .25rem; }
+.price-option { position: relative; min-width: 0; }
+.price-option span {
+  display: grid; place-items: center; min-height: 44px; border: 1px solid var(--line);
+  border-radius: .5rem; background: var(--bg2); font-size: .82rem; font-weight: 650; white-space: nowrap;
+}
+.lesson-form .price-option input { position: absolute; inset: 0; width: 100%; height: 100%; margin: 0; opacity: 0; cursor: pointer; }
+.price-option input:checked + span { background: var(--btn); color: var(--schedule-selected-text); }
+.price-option input:focus-visible + span { outline: 2px solid var(--btn); outline-offset: 2px; }
+.price-empty { display: flex; align-items: center; gap: .4rem; width: fit-content; min-height: 44px; font-size: .85rem; cursor: pointer; }
+.lesson-form .price-empty input { width: 1rem; height: 1rem; margin: 0; accent-color: var(--btn); }
 .repeat-switch { display: flex; align-items: center; gap: .5rem; min-height: 44px; font-size: .9rem; font-weight: 650; cursor: pointer; }
 .lesson-form input[type="checkbox"] { width: 20px; min-height: 20px; padding: 0; margin: 0; accent-color: var(--btn); }
 .repeat-options { display: grid; gap: .46rem; }

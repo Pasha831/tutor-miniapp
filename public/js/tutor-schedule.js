@@ -1,6 +1,6 @@
 import { $, api, plural, showError, toast, LoginRequired } from './core.js';
 import { show } from './screens.js';
-import { calendarDate, canCancel, clock, minutes, monday, moscowTime, shiftDay, weekday } from './schedule-dates.js';
+import { LESSON_PRICES, calendarDate, canCancel, clock, hasEnded, minutes, monday, moscowTime, removalAction, shiftDay, weekday } from './schedule-dates.js';
 
 const screen = $('screen-schedule');
 const dialog = $('schedule-dialog');
@@ -9,6 +9,7 @@ const shortDays = ['Пн', 'Вт', 'Ср', 'Чт', 'Пт', 'Сб', 'Вс'];
 const dayFormat = new Intl.DateTimeFormat('ru', { timeZone: 'UTC', day: 'numeric', month: 'long' });
 const labelFormat = new Intl.DateTimeFormat('ru', { timeZone: 'UTC', weekday: 'long', day: 'numeric', month: 'long' });
 const monthFormat = new Intl.DateTimeFormat('ru', { timeZone: 'UTC', month: 'long' });
+const rubles = new Intl.NumberFormat('ru-RU', { style: 'currency', currency: 'RUB', maximumFractionDigits: 0 });
 
 let selected = moscowTime().date;
 let weekLessons = [];
@@ -17,6 +18,7 @@ let version = 0;
 let loading = false;
 let loadFailed = false;
 let editing;
+let renderedAt;
 
 const escape = (value) => String(value).replace(/[&<>"']/g, (char) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[char]);
 const countText = (count) => `${count} ${plural(count, 'занятие', 'занятия', 'занятий')}`;
@@ -50,21 +52,35 @@ function dayButton(date, index, today) {
 }
 
 function lessonRow(lesson, now) {
-  const upcoming = canCancel(lesson, now);
+  const action = removalAction(lesson, now);
+  const ended = hasEnded(lesson, now);
   const key = lessonKey(lesson);
   const card = `<button type="button" class="lesson-card" data-action="detail" data-key="${key}">
     <strong>${escape(lesson.student_name)}</strong>
-    ${lesson.weekly ? '<span class="lesson-repeat">Еженедельно</span>' : ''}
+    ${lesson.price || lesson.weekly ? `<span class="lesson-card-meta">
+      ${lesson.price ? `<span class="lesson-price">${rubles.format(lesson.price)}</span>` : ''}
+      ${lesson.weekly ? '<span class="lesson-repeat">Еженедельно</span>' : ''}
+    </span>` : ''}
   </button>`;
-  return `<li class="lesson-row">
+  return `<li class="lesson-row${ended ? ' is-past' : ''}">
     <div class="lesson-time"><strong>${lesson.start}</strong><span>${endTime(lesson)}</span></div>
-    ${upcoming ? `<div class="lesson-swipe">${card}<button type="button" class="lesson-trash" data-action="cancel" data-key="${key}"
-      aria-label="Отменить занятие: ${escape(lesson.student_name)}, ${lesson.start}">${symbol('trash')}</button></div>` : card}
+    ${action ? `<div class="lesson-swipe">${card}<button type="button" class="lesson-trash" data-action="cancel" data-key="${key}"
+      aria-label="${action} занятие: ${escape(lesson.student_name)}, ${lesson.start}">${symbol('trash')}</button></div>` : card}
   </li>`;
+}
+
+function todaySummary(items, now) {
+  const remaining = items.filter((lesson) => !hasEnded(lesson, now)).length;
+  const total = items.reduce((sum, lesson) => sum + (lesson.price ?? 0), 0);
+  return `<div class="agenda-summary">
+    <p class="schedule-muted">Осталось сегодня · ${countText(remaining)}</p>
+    <p>Прибыль за сегодня · <strong>${total.toLocaleString('ru-RU')} ${plural(total, 'рубль', 'рубля', 'рублей')}</strong></p>
+  </div>`;
 }
 
 function render(focus) {
   const now = moscowTime();
+  renderedAt = now;
   const start = monday(selected);
   const items = weekLessons.filter((item) => item.date === selected);
   const day = selected === now.date ? 'Сегодня' : selected === shiftDay(now.date, 1) ? 'Завтра' : weekdays[weekday(selected)];
@@ -85,6 +101,7 @@ function render(focus) {
         : loadFailed ? '<div class="card"><p>Не удалось загрузить расписание.</p><button type="button" class="secondary" data-action="retry">Повторить</button></div>'
           : items.length ? `<ol class="lesson-list">${items.map((item) => lessonRow(item, now)).join('')}</ol>`
             : `<div class="card schedule-empty">${symbol('calendar')}<strong>День свободен</strong><p class="schedule-muted">На эту дату занятий пока нет.</p></div>`}
+      ${selected === now.date && !loading && !loadFailed ? todaySummary(items, now) : ''}
     </section>`;
   if (focus) screen.querySelector(focus)?.focus({ preventScroll: true });
 }
@@ -156,14 +173,17 @@ function isBackdrop(event) {
 
 function lessonDetails(lesson) {
   const key = lessonKey(lesson);
+  const action = removalAction(lesson);
   showDialog('Занятие', `<div class="lesson-detail">
     <strong class="lesson-name">${escape(lesson.student_name)}</strong>
     <p>${labelFormat.format(calendarDate(lesson.date))}</p>
     <p>${lesson.start}–${endTime(lesson)} · ${lesson.duration} мин</p>
+    ${lesson.price ? `<p class="lesson-detail-price"><span>Стоимость</span><strong>${rubles.format(lesson.price)}</strong></p>` : ''}
     ${lesson.weekly ? '<p class="schedule-muted">Еженедельное занятие</p>' : ''}
     ${lesson.note ? `<p class="lesson-note">${escape(lesson.note)}</p>` : ''}
-    ${canCancel(lesson) ? `<div class="lesson-detail-actions"><button type="button" class="secondary" data-action="edit" data-key="${key}">Изменить</button>
-      <button type="button" class="cancel-lesson-button" data-action="cancel" data-key="${key}">${symbol('trash')} Отменить</button></div>` : ''}
+    ${action ? `<div class="lesson-detail-actions">
+      ${canCancel(lesson) ? `<button type="button" class="secondary" data-action="edit" data-key="${key}">Изменить</button>` : ''}
+      <button type="button" class="cancel-lesson-button" data-action="cancel" data-key="${key}">${symbol('trash')} ${action}</button></div>` : ''}
   </div>`);
 }
 
@@ -215,6 +235,12 @@ function editLesson(lesson) {
       <div class="schedule-field" data-lesson-start><span>Начало</span>${timePicker('Начало', item.start)}</div>
     </div>
     <label class="schedule-field">Длительность<select name="duration">${[30, 45, 60, 90].map((time) => `<option value="${time}" ${time === item.duration ? 'selected' : ''}>${time} мин</option>`).join('')}</select></label>
+    <fieldset class="price-panel"><legend>Стоимость занятия</legend>
+      <div class="price-options">${LESSON_PRICES.map((price) => `<label class="price-option">
+        <input type="radio" name="price" value="${price}" ${price === item.price ? 'checked' : ''}><span>${rubles.format(price)}</span>
+      </label>`).join('')}</div>
+      <label class="price-empty"><input type="radio" name="price" value="" ${!item.price ? 'checked' : ''}> Без стоимости</label>
+    </fieldset>
     ${lesson ? (lesson.weekly ? '<p class="schedule-muted">Изменения применятся к этому занятию.</p>' : '') : repeatFields()}
     <label class="schedule-field">Заметка<textarea name="note" rows="2" maxlength="160" placeholder="Необязательно">${escape(item.note)}</textarea></label>
     <p class="schedule-error" role="alert" hidden></p>
@@ -252,12 +278,13 @@ function updateRepeat(form, target) {
 }
 
 function confirmCancellation(lesson) {
-  if (!canCancel(lesson)) return;
-  showDialog('Отменить занятие?', `<p><strong>${escape(lesson.student_name)}</strong> · ${dayFormat.format(calendarDate(lesson.date))} · ${lesson.start}</p>
+  const action = removalAction(lesson);
+  if (!action) return;
+  showDialog(`${action} занятие?`, `<p><strong>${escape(lesson.student_name)}</strong> · ${dayFormat.format(calendarDate(lesson.date))} · ${lesson.start}</p>
     ${lesson.weekly ? '<p class="schedule-muted">Остальные занятия по расписанию сохранятся.</p>' : ''}
     <p class="schedule-error" role="alert" hidden></p>
     <div class="cancel-lesson-actions"><button class="secondary" type="button" data-action="close" autofocus>Оставить</button>
-      <button class="cancel-lesson-button" type="button" data-action="confirm" data-key="${lessonKey(lesson)}">Отменить</button></div>`);
+      <button class="cancel-lesson-button" type="button" data-action="confirm" data-key="${lessonKey(lesson)}">${action}</button></div>`);
   dialog.querySelector('[autofocus]').focus();
 }
 
@@ -291,7 +318,8 @@ const actions = {
   detail: (button) => lessonDetails(getLesson(button.dataset.key)),
   edit: (button) => editLesson(getLesson(button.dataset.key)),
   cancel: (button) => confirmCancellation(getLesson(button.dataset.key)),
-  confirm: (button) => write(button, 'DELETE', `/schedule/${button.dataset.key}`, undefined, selected, 'Занятие отменено'),
+  confirm: (button) => write(button, 'DELETE', `/schedule/${button.dataset.key}`, undefined, selected,
+    hasEnded(getLesson(button.dataset.key)) ? 'Занятие удалено' : 'Занятие отменено'),
   close: dismissDialog,
   journal: () => { dialog.close(); $('nav-journal').click(); },
 };
@@ -306,8 +334,11 @@ dialog.addEventListener('input', (event) => {
 dialog.addEventListener('submit', (event) => {
   event.preventDefault();
   const form = event.target;
-  const { date, duration, note, student, repeat } = form.elements;
-  const body = { date: date.value, start: readTime(form.querySelector('[data-lesson-start]')), duration: Number(duration.value), note: note.value };
+  const { date, duration, note, price, student, repeat } = form.elements;
+  const body = {
+    date: date.value, start: readTime(form.querySelector('[data-lesson-start]')), duration: Number(duration.value),
+    note: note.value, price: price.value ? Number(price.value) : null,
+  };
   if (editing) {
     write(event.submitter, 'PATCH', `/schedule/${lessonKey(editing)}`, body, body.date, 'Занятие изменено');
     return;
@@ -355,7 +386,7 @@ screen.addEventListener('pointerdown', (event) => {
   if (!card) return;
   const row = card.closest('.lesson-swipe');
   const pointer = { id: event.pointerId, x: event.clientX, y: event.clientY, card };
-  if (!row || !canCancel(getLesson(card.dataset.key))) {
+  if (!row || !removalAction(getLesson(card.dataset.key))) {
     swipe = pointer;
     return;
   }
@@ -399,7 +430,7 @@ screen.addEventListener('pointercancel', finishSwipe);
 screen.addEventListener('keydown', (event) => {
   const row = event.target.closest('.lesson-swipe');
   if (!row) return;
-  if (event.key === 'ArrowLeft' && canCancel(getLesson(row.querySelector('.lesson-card').dataset.key))) {
+  if (event.key === 'ArrowLeft' && removalAction(getLesson(row.querySelector('.lesson-card').dataset.key))) {
     event.preventDefault();
     const previous = screen.querySelector('.lesson-swipe.is-open');
     if (previous && previous !== row) showTrash(previous, false);
@@ -422,3 +453,12 @@ screen.addEventListener('click', (event) => {
   if (openRow && !event.target.closest('.lesson-swipe, dialog')) showTrash(openRow, false);
   if (button) actions[button.dataset.action](button);
 });
+
+setInterval(() => {
+  if (screen.hidden || document.hidden || !renderedAt || loading || loadFailed || dialog.open || swipe) return;
+  const now = moscowTime();
+  if (now.date === renderedAt.date && !weekLessons.some((lesson) => lesson.date === selected &&
+      removalAction(lesson, renderedAt) !== removalAction(lesson, now))) return;
+  if (screen.querySelector(':focus-visible')) return;
+  render();
+}, 15_000);

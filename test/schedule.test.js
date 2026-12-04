@@ -75,13 +75,44 @@ describe('расписание репетитора', () => {
     assert.ok((await week(shiftDay(later, 7))).data.some((entry) => entry.id === item.id && entry.start === '15:00'));
   });
 
-  test('прошедшее занятие нельзя отменить или перенести', async () => {
+  test('цена проверяется, сохраняется у всей серии и меняется только у выбранного занятия', async () => {
+    const friday = shiftDay(date, 4);
+    const draft = fields({ date: friday, start: '17:00', repeat: [{ day: 5, start: '11:00' }] });
+    for (const price of [0, -700, 800, '900', 1100.5]) {
+      assert.equal((await call('POST', '/schedule', { ...draft, price })).status, 400);
+    }
+    assert.equal((await call('POST', '/schedule', { ...draft, price: 1100 })).status, 201);
+    const pricedWeek = await week(date);
+    assert.equal(pricedWeek.headers.get('cache-control'), 'private, no-store');
+    const [first, second] = pricedWeek.data.filter((item) => item.price === 1100);
+    assert.deepEqual([first.date, second.date], [friday, shiftDay(friday, 1)]);
+    const nextFriday = shiftDay(friday, 7);
+    const endpoint = `/schedule/${first.id}/${nextFriday}`;
+    const nextWeek = shiftDay(date, 7);
+    const findPrice = async (targetWeek, id) => (await week(targetWeek)).data.find((item) => item.id === id).price;
+    const edits = fields({ date: nextFriday, start: '17:00' });
+    assert.equal((await call('PATCH', endpoint, { ...edits, price: 800 })).status, 400);
+    assert.equal((await call('PATCH', endpoint, edits)).status, 204);
+    assert.equal(await findPrice(nextWeek, first.id), 1100);
+    assert.equal((await call('PATCH', endpoint, { ...edits, price: 900 })).status, 204);
+    assert.equal(await findPrice(nextWeek, first.id), 900);
+    assert.equal((await call('PATCH', endpoint, { ...edits, price: null })).status, 204);
+    assert.equal(await findPrice(nextWeek, first.id), null);
+    assert.equal(await findPrice(nextWeek, second.id), 1100);
+    assert.equal(await findPrice(date, first.id), 1100);
+    const student = await server.request('GET', '/api/schedule?week=' + date, { cookie: learner });
+    assert.equal(student.status, 403);
+    assert.ok(!JSON.stringify(student.data).includes('1100'));
+  });
+
+  test('прошедшее занятие можно удалить, но нельзя перенести', async () => {
     const old = monday(shiftDay(moscowTime().date, -14));
-    assert.equal((await call('POST', '/schedule', fields({ date: old }))).status, 201);
+    assert.equal((await call('POST', '/schedule', fields({ date: old, start: '08:00', price: 900, repeat: [] }))).status, 201);
     const [item] = (await week(old)).data;
     const endpoint = `/schedule/${item.id}/${item.occurrence}`;
-    assert.equal((await call('DELETE', endpoint)).status, 409);
     assert.equal((await call('PATCH', endpoint, fields())).status, 409);
-    assert.equal((await week(old)).data.length, 1);
+    assert.equal((await call('DELETE', endpoint)).status, 204);
+    assert.deepEqual((await week(old)).data, []);
+    assert.equal((await week(shiftDay(old, 7))).data[0].price, 900);
   });
 });

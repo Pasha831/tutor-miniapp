@@ -71,10 +71,11 @@ test('серия с разным временем, отмена свайпом �
   await page.locator(`.calendar-day[data-date="${old}"]`).click();
   const previous = page.locator('.lesson-card').filter({ hasText: name });
   await expect(previous).toBeVisible();
-  await expect(previous.locator('..')).not.toHaveClass(/lesson-swipe/);
+  await expect(previous.locator('../..')).toHaveClass(/is-past/);
   await previous.click();
   const dialog = page.getByRole('dialog');
   await expect(dialog.getByRole('button', { name: 'Отменить', exact: true })).toHaveCount(0);
+  await expect(dialog.getByRole('button', { name: 'Удалить', exact: true })).toBeVisible();
   await dialog.getByRole('button', { name: 'Закрыть' }).click();
 
   await page.getByRole('button', { name: 'Сегодня', exact: true }).click();
@@ -84,6 +85,7 @@ test('серия с разным временем, отмена свайпом �
   const first = dialog.getByRole('group', { name: 'Начало' });
   await first.getByLabel('Часы').selectOption('16');
   await first.getByLabel('Минуты').selectOption('05');
+  await dialog.getByRole('radio', { name: /900/ }).check();
   await expect(first.getByLabel('Минуты').locator('option')).toHaveCount(12);
   await dialog.getByRole('checkbox', { name: 'Каждую неделю' }).check();
   await expect(dialog.getByRole('checkbox', { name: 'Понедельник' })).toBeDisabled();
@@ -95,6 +97,7 @@ test('серия с разным временем, отмена свайпом �
   await expect(dialog).toBeHidden();
   const card = page.locator('.lesson-card').filter({ hasText: name });
   await expect(card).toContainText('Еженедельно');
+  await expect(card).toContainText(/900\s*₽/);
   await expect(page.locator('.lesson-time')).toContainText('16:05');
 
   await page.emulateMedia({ reducedMotion: 'no-preference' });
@@ -178,15 +181,48 @@ test('серия с разным временем, отмена свайпом �
   await newTime.getByLabel('Часы').selectOption('19');
   await newTime.getByLabel('Минуты').selectOption('45');
   await dialog.getByLabel('Заметка').fill('Однократный перенос');
+  await expect(dialog.getByRole('radio', { name: /900/ })).toBeChecked();
+  await dialog.getByRole('radio', { name: /1\s*100/ }).check();
   await save.click();
   await expect(dialog).toBeHidden();
   await expect(page.locator('.lesson-time').filter({ hasText: '19:45' })).toBeVisible();
   await expect(page.locator('.lesson-time').filter({ hasText: '18:30' })).toBeVisible();
   await card.last().click();
   await expect(dialog.getByText('Однократный перенос')).toBeVisible();
+  await expect(dialog.locator('.lesson-detail-price')).toContainText(/1\s*100\s*₽/);
   await dialog.getByRole('button', { name: 'Закрыть' }).click();
   await page.locator(`.calendar-day[data-date="${shiftDay(base, 7)}"]`).click();
   await expect(card).toHaveCount(0);
   await page.getByRole('button', { name: 'Следующая неделя' }).click();
   await expect(page.locator('.lesson-time').filter({ hasText: '16:05' })).toBeVisible();
+  await expect(card).toContainText(/900\s*₽/);
+});
+
+test('репетитор видит дневную сумму, удаление прошедшего урока пересчитывает её', async ({ page }) => {
+  const date = shiftDay(moscowTime().date, -1);
+  await page.clock.setFixedTime(new Date(`${date}T09:00:00Z`));
+  await loginTutor(page);
+  const name = uniq('Маша ');
+  const roster = await page.request.post('/api/students', { data: { name } });
+  const { id } = await roster.json();
+  for (const [start, price] of [['09:00', 700], ['14:00', 1200], ['16:00', null]]) {
+    const response = await page.request.post('/api/schedule', {
+      data: { student_id: id, date, start, duration: 60, price },
+    });
+    expect(response.ok()).toBe(true);
+  }
+  await page.getByRole('button', { name: 'Расписание', exact: true }).click();
+  const summary = page.locator('.agenda-summary');
+  await expect(summary).toContainText('Осталось сегодня · 2 занятия');
+  await expect(summary).toContainText(/Прибыль за сегодня · 1\s*900 рублей/);
+  const pastRow = page.locator('.lesson-row').filter({ hasText: '09:00' });
+  await expect(pastRow).toHaveClass(/is-past/);
+  await pastRow.getByRole('button', { name: name.trim(), exact: false }).first().press('ArrowLeft');
+  await pastRow.getByRole('button', { name: /Удалить занятие/ }).click();
+  const dialog = page.getByRole('dialog');
+  await expect(dialog.getByRole('heading', { name: 'Удалить занятие?' })).toBeVisible();
+  await dialog.getByRole('button', { name: 'Удалить', exact: true }).click();
+  await expect(pastRow).toHaveCount(0);
+  await expect(summary).toContainText(/Прибыль за сегодня · 1\s*200 рублей/);
+  await expect(summary).toContainText('Осталось сегодня · 2 занятия');
 });

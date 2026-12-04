@@ -1,4 +1,4 @@
-import { calendarDate, canCancel, clock, minutes, shiftDay, weekday } from './public/js/schedule-dates.js';
+import { LESSON_PRICES, calendarDate, canCancel, clock, minutes, removalAction, shiftDay, weekday } from './public/js/schedule-dates.js';
 
 const dayLabel = new Intl.DateTimeFormat('ru', { timeZone: 'UTC', day: 'numeric', month: 'long' });
 const invalid = (error) => ({ status: 400, error });
@@ -40,6 +40,11 @@ export function createScheduleStore(db) {
       PRIMARY KEY (lesson_id, occurrence)
     );
   `);
+  for (const table of ['schedule_lessons', 'schedule_exceptions']) {
+    if (!db.prepare(`PRAGMA table_info(${table})`).all().some(({ name }) => name === 'price')) {
+      db.exec(`ALTER TABLE ${table} ADD COLUMN price INTEGER CHECK (price IN (${LESSON_PRICES.join(',')}))`);
+    }
+  }
   const rules = db.prepare(`
     SELECT l.*, s.name AS student_name FROM schedule_lessons l
     JOIN students s ON s.id = l.student_id WHERE s.tutor_id = ?
@@ -50,13 +55,13 @@ export function createScheduleStore(db) {
     WHERE s.tutor_id = ?
   `);
   const student = db.prepare('SELECT id FROM students WHERE tutor_id = ? AND id = ?');
-  const insert = db.prepare('INSERT INTO schedule_lessons (student_id,date,start,duration,note,weekly) VALUES (?,?,?,?,?,?)');
-  const change = db.prepare('UPDATE schedule_lessons SET date=?, start=?, duration=?, note=? WHERE id=?');
+  const insert = db.prepare('INSERT INTO schedule_lessons (student_id,date,start,duration,note,weekly,price) VALUES (?,?,?,?,?,?,?)');
+  const change = db.prepare('UPDATE schedule_lessons SET date=?, start=?, duration=?, note=?, price=? WHERE id=?');
   const remove = db.prepare('DELETE FROM schedule_lessons WHERE id=?');
   const override = db.prepare(`
-    INSERT INTO schedule_exceptions (lesson_id,occurrence,date,start,duration,note) VALUES (?,?,?,?,?,?)
+    INSERT INTO schedule_exceptions (lesson_id,occurrence,date,start,duration,note,price) VALUES (?,?,?,?,?,?,?)
     ON CONFLICT(lesson_id, occurrence) DO UPDATE SET date=excluded.date, start=excluded.start,
-      duration=excluded.duration, note=excluded.note
+      duration=excluded.duration, note=excluded.note, price=excluded.price
   `);
 
   function read(tutorId) {
@@ -70,9 +75,9 @@ export function createScheduleStore(db) {
     if (date < rule.date || (rule.weekly ? weekday(date) !== weekday(rule.date) : date !== rule.date)) return;
     const amended = schedule.exceptions.get(key(rule.id, date));
     if (amended && !amended.date) return;
-    const { start, duration, note } = amended || rule;
+    const { start, duration, note, price } = amended || rule;
     return {
-      id: rule.id, occurrence: date, date: amended?.date || date, start, duration, note,
+      id: rule.id, occurrence: date, date: amended?.date || date, start, duration, note, price,
       weekly: Boolean(rule.weekly), student_id: rule.student_id, student_name: rule.student_name,
     };
   }
@@ -139,7 +144,9 @@ export function createScheduleStore(db) {
           const conflict = findConflict(schedule, planned, Boolean(weeklySlots));
           if (conflict) return conflictError(conflict);
         }
-        for (const planned of items) insert.run(item.student_id, planned.date, planned.start, item.duration, item.note, Number(Boolean(weeklySlots)));
+        for (const planned of items) {
+          insert.run(item.student_id, planned.date, planned.start, item.duration, item.note, Number(Boolean(weeklySlots)), item.price ?? null);
+        }
         return { status: 201 };
       });
     },
@@ -152,8 +159,9 @@ export function createScheduleStore(db) {
         if (!canCancel(current)) return past;
         const conflict = findConflict(schedule, edits, false, key(id, date));
         if (conflict) return conflictError(conflict);
-        if (rule.weekly) override.run(id, date, edits.date, edits.start, edits.duration, edits.note);
-        else change.run(edits.date, edits.start, edits.duration, edits.note, id);
+        const price = edits.price === undefined ? current.price : edits.price;
+        if (rule.weekly) override.run(id, date, edits.date, edits.start, edits.duration, edits.note, price);
+        else change.run(edits.date, edits.start, edits.duration, edits.note, price, id);
         return { status: 204 };
       });
     },
@@ -163,8 +171,8 @@ export function createScheduleStore(db) {
         const rule = schedule.rules.find((item) => item.id === id);
         const current = rule && occurrence(schedule, rule, date);
         if (!current) return unavailable;
-        if (!canCancel(current)) return past;
-        if (rule.weekly) override.run(id, date, null, null, null, null);
+        if (!removalAction(current)) return past;
+        if (rule.weekly) override.run(id, date, null, null, null, null, null);
         else remove.run(id);
         return { status: 204 };
       });
@@ -174,10 +182,14 @@ export function createScheduleStore(db) {
 
 export function registerScheduleRoutes(tutor, store, validDate) {
   function fields(body) {
-    const { date, start, duration, note = '' } = body || {};
+    const { date, start, duration, note = '', price } = body || {};
     if (!validDate(date) || !isStart(start) || ![30, 45, 60, 90].includes(duration) ||
         minutes(start) + duration > 1440 || typeof note !== 'string' || note.length > 160) return;
-    return { date, start, duration, note: note.trim() };
+    return { date, start, duration, note: note.trim(), price };
+  }
+
+  function validPrice(price) {
+    return price === undefined || price === null || LESSON_PRICES.includes(price);
   }
 
   function send(res, result) {
@@ -190,10 +202,11 @@ export function registerScheduleRoutes(tutor, store, validDate) {
     if (!validDate(week) || weekday(week) !== 0 || !validDate(shiftDay(week, 6))) {
       return send(res, invalid('Укажите понедельник нужной недели'));
     }
-    return res.json(store.week(req.tutorId, week));
+    return res.set('Cache-Control', 'private, no-store').json(store.week(req.tutorId, week));
   });
 
   tutor.post('/schedule', (req, res) => {
+    if (!validPrice(req.body?.price)) return send(res, invalid('Выберите стоимость из списка'));
     const item = fields(req.body);
     const { student_id, repeat } = req.body || {};
     if (!item || !Number.isSafeInteger(student_id) || student_id < 1) {
@@ -222,6 +235,7 @@ export function registerScheduleRoutes(tutor, store, validDate) {
   }
 
   tutor.patch('/schedule/:id/:occurrence', lessonTarget, (req, res) => {
+    if (!validPrice(req.body?.price)) return send(res, invalid('Выберите стоимость из списка'));
     const item = fields(req.body);
     if (!item) return send(res, invalid('Проверьте дату, время и длительность'));
     return send(res, store.update(req.tutorId, req.scheduleId, req.params.occurrence, item));

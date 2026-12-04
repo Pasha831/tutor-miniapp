@@ -25,6 +25,17 @@ test('старая база мигрирует без потери данных'
     INSERT INTO students (tutor_id, name) VALUES (1, 'Старый ученик');
     INSERT INTO grades (student_id, value, comment) VALUES (1, 4, 'обычная'), (1, 5, 'за ДЗ');
     INSERT INTO assignments (student_id, text, due_date, status, grade_id) VALUES (1, 'Старое ДЗ', '2026-01-01', 'reviewed', 2);
+    CREATE TABLE schedule_lessons (
+      id INTEGER PRIMARY KEY, student_id INTEGER NOT NULL REFERENCES students(id), date TEXT NOT NULL,
+      start TEXT NOT NULL, duration INTEGER NOT NULL, note TEXT NOT NULL, weekly INTEGER NOT NULL
+    );
+    CREATE TABLE schedule_exceptions (
+      lesson_id INTEGER NOT NULL REFERENCES schedule_lessons(id), occurrence TEXT NOT NULL,
+      date TEXT, start TEXT, duration INTEGER, note TEXT, PRIMARY KEY (lesson_id, occurrence)
+    );
+    INSERT INTO schedule_lessons VALUES (1, 1, '2026-01-05', '16:00', 60, '', 1);
+    INSERT INTO schedule_exceptions VALUES (1, '2026-01-12', '2026-01-13', '17:00', 45, 'Перенос');
+    INSERT INTO schedule_exceptions VALUES (1, '2026-01-19', NULL, NULL, NULL, NULL);
   `);
   old.close();
 
@@ -37,6 +48,10 @@ test('старая база мигрирует без потери данных'
   db.listCategories(1); // первое обращение к типам — стартовый набор + разметка старых ДЗ
   const grades = Object.fromEntries(db.listGrades(1).map((g) => [g.comment, g]));
   assert.equal(grades['за ДЗ'].category_name, 'Домашнее задание');
+  assert.equal(db.schedule.week(1, '2026-01-05')[0].price, null);
+  const [moved] = db.schedule.week(1, '2026-01-12');
+  assert.deepEqual([moved.date, moved.start, moved.price], ['2026-01-13', '17:00', null]);
+  assert.deepEqual(db.schedule.week(1, '2026-01-19'), []);
   assert.equal(grades['обычная'].category_id, null, 'обычная оценка остаётся без типа');
   fs.rmSync(dir, { recursive: true, force: true });
 });
