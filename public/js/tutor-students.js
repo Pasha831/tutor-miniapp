@@ -47,7 +47,7 @@ export async function showList({ refresh = false } = {}) {
     $('journal-count').textContent = `${students.length} ${plural(students.length, 'ученик', 'ученика', 'учеников')}`;
     $('students').replaceChildren(...students.map((student) => {
       const next = nextByStudent.get(student.id);
-      const meta = [student.login ? `🔑 ${student.login}` : '', student.to_review ? `${student.to_review} на проверке` : ''].filter(Boolean).join(' · ');
+      const meta = [student.login ? `🔑 ${student.login}` : '', student.to_review ? `📥 ${student.to_review} на проверке` : ''].filter(Boolean).join(' · ');
       return h('li', {}, h('button', { type: 'button', className: 'journal-row', onclick: () => showStudent(student.id) },
         h('span', { className: 'journal-avatar', ariaHidden: 'true', textContent: initials(student.name), dataset: { tone: avatarTone(student.id) } }),
         h('span', { className: 'grow' },
