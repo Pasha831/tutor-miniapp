@@ -37,6 +37,7 @@ body.has-tutor-nav #toast { bottom: calc(88px + env(safe-area-inset-bottom)); z-
   --schedule-danger-bg: #f9e3e7;
   --schedule-today: #b1223a;
   --schedule-today-bg: #e4efe5;
+  --schedule-today-ink: #245740;
   --schedule-selected-text: #fff;
 }
 @media (prefers-color-scheme: dark) {
@@ -45,12 +46,14 @@ body.has-tutor-nav #toast { bottom: calc(88px + env(safe-area-inset-bottom)); z-
     --schedule-danger-bg: #4a2630;
     --schedule-today: #ff9aab;
     --schedule-today-bg: #2a4738;
+    --schedule-today-ink: #b9e6c6;
     --schedule-selected-text: #141d36;
   }
 }
 .schedule-title, .week-header, .agenda-head, .lesson-dialog-head { display: flex; justify-content: space-between; align-items: center; gap: .55rem; }
 .schedule-title { margin-bottom: 1rem; }
 .schedule-title h1 { margin-top: 0; }
+.schedule-title [data-action="today"] { background: var(--schedule-today-bg); color: var(--schedule-today-ink); }
 .schedule-muted { color: var(--schedule-muted); font-size: .875rem; }
 .schedule-title .schedule-muted, .agenda-head .schedule-muted { margin: 0; }
 .schedule-timezone { display: flex; align-items: center; gap: .3rem; }
